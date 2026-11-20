@@ -1,157 +1,240 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import {
-  MapPin,
-  Plus,
-  Trash2,
-  Building,
-  ChevronRight,
-  Globe,
-  Layers,
-  CheckCircle2
-} from 'lucide-react';
+import locationService from '../../services/locationService';
+import { Building, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 const LocationManagementPage = () => {
-  const { locations, addLocation, deleteLocation } = useApp();
+  const { addToast, refreshMetadata } = useApp();
+  const [regions, setRegions] = useState([]);
+  const [selectedRegionId, setSelectedRegionId] = useState('');
+  const [regionName, setRegionName] = useState('');
+  const [townshipName, setTownshipName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const [regionInput, setRegionInput] = useState('Yangon Region');
-  const [cityNameInput, setCityNameInput] = useState('');
-  const [townshipsInput, setTownshipsInput] = useState('');
+  const loadLocations = useCallback(async () => {
+    try {
+      const records = await locationService.getAdminLocations();
+      setError('');
+      setRegions(records);
+      setSelectedRegionId((current) => current || String(records[0]?.id || ''));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not load regions and townships.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const handleAdd = (e) => {
-    e.preventDefault();
-    if (!regionInput.trim() || !cityNameInput.trim() || !townshipsInput.trim()) return;
+  useEffect(() => {
+    loadLocations();
+  }, [loadLocations]);
 
-    const townshipsArray = townshipsInput
-      .split(',')
-      .map(t => t.trim())
-      .filter(t => t.length > 0);
+  const handleAddRegion = async (event) => {
+    event.preventDefault();
+    if (!regionName.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await locationService.createRegion({ name: regionName.trim() });
+      setRegionName('');
+      setSelectedRegionId(String(response.data.id));
+      addToast(response.message || 'Region added.', 'success');
+      await refreshMetadata();
+      await loadLocations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not add this region.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    addLocation(regionInput.trim(), cityNameInput.trim(), townshipsArray);
-    setCityNameInput('');
-    setTownshipsInput('');
+  const handleAddTownship = async (event) => {
+    event.preventDefault();
+    if (!selectedRegionId || !townshipName.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await locationService.createTownship({
+        state_region_id: Number(selectedRegionId),
+        name: townshipName.trim(),
+      });
+      setTownshipName('');
+      addToast(response.message || 'Township added.', 'success');
+      await refreshMetadata();
+      await loadLocations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not add this township.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteRegion = async (region) => {
+    if (!window.confirm(`Delete ${region.name} and its townships?`)) return;
+    setError('');
+    try {
+      const response = await locationService.deleteRegion(region.id);
+      if (String(selectedRegionId) === String(region.id)) setSelectedRegionId('');
+      addToast(response.message || 'Region deleted.', 'success');
+      await refreshMetadata();
+      await loadLocations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete this region.');
+    }
+  };
+
+  const handleDeleteTownship = async (township) => {
+    if (!window.confirm(`Delete ${township.name}?`)) return;
+    setError('');
+    try {
+      const response = await locationService.deleteTownship(township.id);
+      addToast(response.message || 'Township deleted.', 'success');
+      await refreshMetadata();
+      await loadLocations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete this township.');
+    }
   };
 
   return (
-    <div className="space-y-8 pb-16">
-      
-      {/* Header */}
-      <div>
-        <span className="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-100/80 px-3 py-1 rounded-full">
-          Geographic Coverage
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight mt-1.5">
-          Myanmar Location Management ({locations.length} Regions)
-        </h1>
-        <p className="text-xs sm:text-sm text-stone-500 mt-1">
-          Configure States, Divisions, Cities, and Townships for hyper-local pet sighting alerts.
-        </p>
-      </div>
+    <div className="space-y-7 pb-16">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+            Geographic coverage
+          </span>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-stone-900 sm:text-3xl">Regions &amp; townships</h1>
+          <p className="mt-1 text-sm text-stone-500">Manage the locations used when creating and searching pet reports.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            loadLocations();
+          }}
+          disabled={loading}
+          className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-stone-200 bg-white px-4 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-60 sm:self-auto"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh locations
+        </button>
+      </header>
 
-      {/* Add New Township / City Box */}
-      <div className="bg-white p-6 rounded-3xl border border-stone-200/90 shadow-sm space-y-4">
-        <h3 className="font-extrabold text-sm text-stone-900 flex items-center gap-2">
-          <Plus className="w-4 h-4 text-amber-600" />
-          Add City & Townships to Myanmar Region
-        </h3>
+      {error && (
+        <div role="alert" className="flex flex-col gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={loadLocations} className="font-bold underline underline-offset-2">Try again</button>
+        </div>
+      )}
 
-        <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase mb-1">State / Region</label>
-            <input
-              type="text"
-              required
-              value={regionInput}
-              onChange={(e) => setRegionInput(e.target.value)}
-              placeholder="e.g. Yangon Region, Shan State"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs focus:ring-2 focus:ring-amber-500"
-            />
+      <section className="grid gap-4 lg:grid-cols-2">
+        <form onSubmit={handleAddRegion} className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-100 text-amber-700"><MapPin className="h-4 w-4" /></span>
+            <div>
+              <h2 className="font-extrabold text-stone-900">Add a region or state</h2>
+              <p className="text-xs text-stone-500">It will be available in report location fields.</p>
+            </div>
           </div>
-
-          <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase mb-1">City Name</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
-              type="text"
+              value={regionName}
+              onChange={(event) => setRegionName(event.target.value)}
+              placeholder="e.g. Yangon Region"
+              aria-label="New region name"
+              maxLength={255}
               required
-              value={cityNameInput}
-              onChange={(e) => setCityNameInput(e.target.value)}
-              placeholder="e.g. Mawlamyine, Pyay"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs focus:ring-2 focus:ring-amber-500"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-stone-300 px-3 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase mb-1">Townships (Comma Separated)</label>
-            <input
-              type="text"
-              required
-              value={townshipsInput}
-              onChange={(e) => setTownshipsInput(e.target.value)}
-              placeholder="e.g. Central, North Quarter, Station Road"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs focus:ring-2 focus:ring-amber-500"
-            />
-          </div>
-
-          <div className="sm:col-span-3 flex justify-end pt-2">
-            <button
-              type="submit"
-              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow transition flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Save Location Structure
+            <button disabled={saving} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-60">
+              <Plus className="h-4 w-4" /> Add region
             </button>
           </div>
         </form>
-      </div>
 
-      {/* Existing Locations Tree */}
-      <div className="space-y-6">
-        {locations.map(loc => (
-          <div
-            key={loc.id}
-            className="bg-white rounded-3xl p-6 border border-stone-200/90 shadow-sm space-y-4"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <h3 className="font-extrabold text-base text-stone-900">{loc.region}</h3>
-              </div>
-
-              <button
-                onClick={() => deleteLocation(loc.id)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                title="Remove Region"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {loc.cities.map((city, cIdx) => (
-                <div key={cIdx} className="p-4 rounded-2xl bg-stone-50 border border-stone-200/70 space-y-2">
-                  <h4 className="font-extrabold text-xs text-stone-800 uppercase tracking-wide flex items-center gap-1.5">
-                    <Building className="w-3.5 h-3.5 text-amber-600" />
-                    City: {city.cityName}
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {city.townships.map((township, tIdx) => (
-                      <span
-                        key={tIdx}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-[11px] font-semibold text-stone-700 shadow-2xs"
-                      >
-                        {township}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
+        <form onSubmit={handleAddTownship} className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-100 text-sky-700"><Building className="h-4 w-4" /></span>
+            <div>
+              <h2 className="font-extrabold text-stone-900">Add a township</h2>
+              <p className="text-xs text-stone-500">Choose the state or region it belongs to.</p>
             </div>
           </div>
-        ))}
-      </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <select
+              value={selectedRegionId}
+              onChange={(event) => setSelectedRegionId(event.target.value)}
+              required
+              aria-label="Select region"
+              className="min-h-11 min-w-0 rounded-xl border border-stone-300 bg-white px-3 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+            >
+              <option value="">Select a region</option>
+              {regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+            </select>
+            <input
+              value={townshipName}
+              onChange={(event) => setTownshipName(event.target.value)}
+              placeholder="Township name"
+              aria-label="New township name"
+              maxLength={255}
+              required
+              className="min-h-11 min-w-0 rounded-xl border border-stone-300 px-3 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+            />
+            <button disabled={saving || !regions.length} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-bold text-white hover:bg-stone-800 disabled:opacity-60">
+              <Plus className="h-4 w-4" /> Add
+            </button>
+          </div>
+        </form>
+      </section>
 
+      <section aria-label="Saved location hierarchy" className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-stone-900">Saved locations</h2>
+          <span className="text-xs font-medium text-stone-500">{regions.length} {regions.length === 1 ? 'region' : 'regions'}</span>
+        </div>
+        {loading ? (
+          <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">Loading locations…</div>
+        ) : regions.length ? regions.map((region) => (
+          <article key={region.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+            <header className="flex items-center justify-between gap-3 border-b border-stone-100 bg-stone-50/70 px-4 py-3 sm:px-5">
+              <h3 className="flex min-w-0 items-center gap-2 font-extrabold text-stone-900">
+                <MapPin className="h-4 w-4 shrink-0 text-amber-600" />
+                <span className="truncate">{region.name}</span>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-stone-500">{region.townships?.length || 0}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => handleDeleteRegion(region)}
+                aria-label={`Delete ${region.name}`}
+                title="Regions with existing reports cannot be deleted"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="flex flex-wrap gap-2 p-4 sm:p-5">
+              {region.townships?.length ? region.townships.map((township) => (
+                <span key={township.id} className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white py-1 pl-3 pr-1 text-sm text-stone-700">
+                  {township.name}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTownship(township)}
+                    aria-label={`Delete ${township.name}`}
+                    title="Townships with existing reports cannot be deleted"
+                    className="grid h-7 w-7 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              )) : <p className="text-sm text-stone-400">No townships added yet.</p>}
+            </div>
+          </article>
+        )) : (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-stone-500">
+            No location data found. Add a region to get started.
+          </div>
+        )}
+      </section>
     </div>
   );
 };

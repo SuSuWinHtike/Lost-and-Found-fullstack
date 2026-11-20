@@ -1,185 +1,204 @@
-import React from 'react';
-import { useApp } from '../../context/AppContext';
+import React, { useCallback, useEffect, useState } from 'react';
+import dashboardService from '../../services/dashboardService';
 import {
-  BarChart3,
-  Download,
-  Calendar,
-  CheckCircle2,
-  TrendingUp,
-  FileSpreadsheet,
-  Award
-} from 'lucide-react';
-import {
-  AreaChart,
   Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  Legend
 } from 'recharts';
+import { FileSpreadsheet, Printer, RefreshCw } from 'lucide-react';
+
+const csvCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
 const SystemReportsPage = () => {
-  const { users, pets, addToast } = useApp();
+  const [stats, setStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const totalUsers = users.length;
-  const totalLost = pets.filter(p => p.reportType === 'lost').length;
-  const totalFound = pets.filter(p => p.reportType === 'found').length;
-  const totalReunited = pets.filter(p => p.status === 'Reunited').length;
+  const loadStats = useCallback(async () => {
+    try {
+      setStats(await dashboardService.getAdminDashboardStats());
+      setError('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not load system analytics.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const resolutionRate = Math.round((totalReunited / Math.max(pets.length, 1)) * 100);
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
 
-  // Yearly data
-  const yearlyAnalytics = [
-    { year: '2023', reports: 120, reunited: 78, rate: '65%' },
-    { year: '2024', reports: 280, reunited: 210, rate: '75%' },
-    { year: '2025', reports: 490, reunited: 412, rate: '84%' },
-    { year: '2026 (YTD)', reports: 610, reunited: 538, rate: '88%' },
+  const totals = stats?.totals || {};
+  const regions = stats?.regional_distribution || [];
+  const monthlyActivity = stats?.monthly_activity || [];
+  const reportTotal = (Number(totals.lost_reports) || 0) + (Number(totals.found_reports) || 0);
+  const reunited = Number(totals.reunited_pets) || 0;
+  const resolutionRate = reportTotal ? Math.round((reunited / reportTotal) * 100) : 0;
+
+  const exportRows = [
+    ['Report type', 'Period / region', 'Lost reports', 'Found reports', 'Total reports', 'Active reports', 'Reunited reports'],
+    ...monthlyActivity.map((item) => [
+      'Monthly activity',
+      item.month,
+      Number(item.Lost) || 0,
+      Number(item.Found) || 0,
+      (Number(item.Lost) || 0) + (Number(item.Found) || 0),
+      '',
+      Number(item.Reunited) || 0,
+    ]),
+    ...regions.map((region) => [
+      'Regional activity',
+      region.region,
+      '',
+      '',
+      region.total,
+      region.active,
+      region.reunited,
+    ]),
   ];
 
-  const regionalDistribution = [
-    { region: 'Yangon', total: 42, active: 18 },
-    { region: 'Mandalay', total: 28, active: 11 },
-    { region: 'Naypyidaw', total: 14, active: 6 },
-    { region: 'Shan State', total: 19, active: 7 },
-    { region: 'Bago', total: 12, active: 4 },
-  ];
-
-  const handleExport = (format) => {
-    addToast(`Exporting System Analytics as ${format.toUpperCase()}... Download starting.`, 'success');
+  const handleExportCsv = () => {
+    const csv = exportRows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `petlove-system-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   };
 
+  const handlePrint = () => window.print();
+
   return (
-    <div className="space-y-8 pb-16">
-      
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-7 pb-16 print:space-y-4">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-100/80 px-3 py-1 rounded-full">
-            Institutional Analytics
+          <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+            Live database analytics
           </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight mt-1.5">
-            System Reports & Reunification Metrics
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Aggregated audit reports, resolution ratios, and regional demographic statistics.
-          </p>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-stone-900 sm:text-3xl">System reports</h1>
+          <p className="mt-1 text-sm leading-6 text-stone-500">Current report, reunification, and regional activity from the database.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => handleExport('csv')}
-            className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 font-bold text-xs flex items-center gap-1.5"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            Export CSV
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button type="button" onClick={loadStats} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>
-          <button
-            onClick={() => handleExport('pdf')}
-            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" />
-            Export Audit PDF
+          <button type="button" onClick={handleExportCsv} disabled={!stats || loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-60">
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Export CSV
+          </button>
+          <button type="button" onClick={handlePrint} disabled={!stats || loading} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-60">
+            <Printer className="h-4 w-4" /> Print / Save PDF
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* High-level KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-stone-200 shadow-sm">
-          <span className="text-xs font-bold text-stone-500 uppercase block mb-1">Total System Users</span>
-          <div className="text-3xl font-black text-stone-900">{totalUsers}</div>
-          <span className="text-[11px] text-stone-400 mt-1 block">Registered caretakers</span>
+      {error && (
+        <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={loadStats} className="font-bold underline underline-offset-2">Try again</button>
         </div>
+      )}
 
-        <div className="bg-white p-5 rounded-3xl border border-rose-100 shadow-sm">
-          <span className="text-xs font-bold text-stone-500 uppercase block mb-1">Total Lost Reports</span>
-          <div className="text-3xl font-black text-rose-600">{totalLost}</div>
-          <span className="text-[11px] text-stone-400 mt-1 block">Tracked since launch</span>
-        </div>
+      <section aria-label="System metrics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: 'Registered users', value: totals.total_users, caption: `${Number(totals.users_this_month) || 0} joined this month`, color: 'text-stone-900' },
+          { label: 'Lost reports', value: totals.lost_reports, caption: 'All report statuses', color: 'text-rose-600' },
+          { label: 'Found reports', value: totals.found_reports, caption: 'All report statuses', color: 'text-emerald-600' },
+          { label: 'Reunited', value: totals.reunited_pets, caption: `${resolutionRate}% of all reports`, color: 'text-purple-700' },
+        ].map((item) => (
+          <article key={item.label} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+            <p className="text-xs font-bold text-stone-500">{item.label}</p>
+            <p className={`mt-2 text-2xl font-black ${item.color}`}>{loading ? '—' : (Number(item.value) || 0).toLocaleString()}</p>
+            <p className="mt-1 text-[11px] text-stone-400">{loading ? 'Loading…' : item.caption}</p>
+          </article>
+        ))}
+      </section>
 
-        <div className="bg-white p-5 rounded-3xl border border-emerald-100 shadow-sm">
-          <span className="text-xs font-bold text-stone-500 uppercase block mb-1">Total Found Reports</span>
-          <div className="text-3xl font-black text-emerald-600">{totalFound}</div>
-          <span className="text-[11px] text-stone-400 mt-1 block">Rescued / Reported</span>
-        </div>
+      {loading && !stats ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">Loading analytics…</div>
+      ) : stats ? (
+        <>
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5">
+              <h2 className="font-extrabold text-stone-900">Report activity — last six months</h2>
+              <p className="mt-1 text-xs text-stone-500">Reports created and pets marked reunited per month.</p>
+            </div>
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={monthlyActivity} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="reportArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="reunitedArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                  <XAxis dataKey="month" stroke="#78716c" fontSize={12} />
+                  <YAxis allowDecimals={false} stroke="#78716c" fontSize={12} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="Lost" stackId="reports" stroke="#f59e0b" fill="url(#reportArea)" />
+                  <Area type="monotone" dataKey="Found" stackId="reports" stroke="#f97316" fill="url(#reportArea)" />
+                  <Area type="monotone" dataKey="Reunited" stroke="#10b981" fill="url(#reunitedArea)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-stone-600">
+              <span><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />Lost</span>
+              <span><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-orange-500" />Found</span>
+              <span><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />Reunited</span>
+            </div>
+          </section>
 
-        <div className="bg-white p-5 rounded-3xl border border-purple-100 shadow-sm">
-          <span className="text-xs font-bold text-stone-500 uppercase block mb-1">Reunification Rate</span>
-          <div className="text-3xl font-black text-purple-700">{resolutionRate}%</div>
-          <span className="text-[11px] text-emerald-600 font-bold mt-1 block">High community success</span>
-        </div>
-      </div>
-
-      {/* Chart: Historical Reunification Rate */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-stone-200/90 shadow-sm space-y-4">
-        <div>
-          <h3 className="font-extrabold text-base text-stone-900">
-            Multi-Year Reunification & Growth Trend
-          </h3>
-          <p className="text-xs text-stone-500">
-            Cumulative total reports vs confirmed reunions
-          </p>
-        </div>
-
-        <div className="h-72 w-full pt-4">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={yearlyAnalytics}>
-              <defs>
-                <linearGradient id="colorReports" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.4}/>
-                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/>
-                </linearGradient>
-                <linearGradient id="colorReunited" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.4}/>
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="year" stroke="#94a3b8" fontSize={12} />
-              <YAxis stroke="#94a3b8" fontSize={12} />
-              <Tooltip />
-              <Area type="monotone" dataKey="reports" stroke="#f59e0b" strokeWidth={3} fillOpacity={1} fill="url(#colorReports)" name="Total Reports" />
-              <Area type="monotone" dataKey="reunited" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorReunited)" name="Reunited Pets" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Regional Table */}
-      <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden p-6 space-y-4">
-        <h3 className="font-extrabold text-base text-stone-900">
-          Regional Activity Breakdown (Myanmar)
-        </h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-stone-50 border-b border-stone-200 text-stone-600 font-extrabold uppercase">
-              <tr>
-                <th className="py-3 px-4">State / Region</th>
-                <th className="py-3 px-4">Total Reports Registered</th>
-                <th className="py-3 px-4">Active Search Cases</th>
-                <th className="py-3 px-4">Reunification Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100 font-medium text-stone-800">
-              {regionalDistribution.map((r, i) => (
-                <tr key={i} className="hover:bg-amber-50/30">
-                  <td className="py-3 px-4 font-bold">{r.region}</td>
-                  <td className="py-3 px-4">{r.total}</td>
-                  <td className="py-3 px-4 text-amber-700 font-bold">{r.active}</td>
-                  <td className="py-3 px-4 text-emerald-600 font-bold">
-                    {Math.round(((r.total - r.active) / r.total) * 100)}%
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
+          <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+            <div className="border-b border-stone-100 p-5">
+              <h2 className="font-extrabold text-stone-900">Regional activity</h2>
+              <p className="mt-1 text-xs text-stone-500">Counts are grouped by the region recorded on each pet report.</p>
+            </div>
+            {regions.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="bg-stone-50 text-xs font-bold uppercase tracking-wide text-stone-500">
+                    <tr>
+                      <th className="px-5 py-3">Region / state</th>
+                      <th className="px-5 py-3">Reports</th>
+                      <th className="px-5 py-3">Active search</th>
+                      <th className="px-5 py-3">Reunited</th>
+                      <th className="px-5 py-3">Reunification rate</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {regions.map((region) => (
+                      <tr key={region.region}>
+                        <td className="px-5 py-3 font-bold text-stone-800">{region.region}</td>
+                        <td className="px-5 py-3 text-stone-600">{region.total}</td>
+                        <td className="px-5 py-3 text-amber-700">{region.active}</td>
+                        <td className="px-5 py-3 text-emerald-700">{region.reunited}</td>
+                        <td className="px-5 py-3 font-bold text-purple-700">
+                          {region.total ? `${Math.round((region.reunited / region.total) * 100)}%` : '0%'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="p-6 text-sm text-stone-500">No regional report data is available yet.</p>}
+          </section>
+        </>
+      ) : (
+        <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">Analytics are unavailable.</div>
+      )}
     </div>
   );
 };

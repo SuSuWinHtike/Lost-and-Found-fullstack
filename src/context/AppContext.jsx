@@ -9,33 +9,31 @@ import notificationService from '../services/notificationService';
 import dashboardService from '../services/dashboardService';
 import complaintService from '../services/complaintService';
 import taxonomyService from '../services/taxonomyService';
+import announcementService from '../services/announcementService';
 
-import { initialPets } from '../data/mockPets';
 import { initialConversations } from '../data/mockMessages';
-import { initialSightings, initialAnnouncements } from '../data/mockSightings';
+import { initialSightings } from '../data/mockSightings';
 import { initialLocations } from '../data/mockLocations';
 import { initialPetTypes, initialBreeds, initialColours } from '../data/mockCategories';
 import { initialUsers } from '../data/mockUsers';
 
 const AppContext = createContext();
 
+export const PET_IMAGE_PLACEHOLDER = '/pet-placeholder.svg';
+
 // Helper to format backend pet report into frontend card structure
 export const formatPetForFrontend = (report) => {
   if (!report) return null;
   const images = (Array.isArray(report.images) && report.images.length > 0)
     ? report.images.map(img => {
-        if (!img) return 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
+        if (!img) return '';
         const path = typeof img === 'string' ? img : (img.image_path || '');
         if (typeof path === 'string' && path.startsWith('/storage')) {
           return 'http://127.0.0.1:8000' + path;
         }
-        return path || 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
+        return path;
       }).filter(Boolean)
-    : [
-        (report.category?.name?.toLowerCase() === 'cat' || report.petType === 'Cat')
-          ? 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=800&q=80'
-          : 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80'
-      ];
+    : [];
 
   const regionName = report.state_region?.name || report.stateRegion?.name || report.stateRegion || report.region || 'Yangon Region';
   const townshipName = report.township?.name || report.township || 'Hlaing Township';
@@ -129,6 +127,13 @@ const formatComplaintForManagement = (complaint) => ({
   resolutionNote: complaint.admin_notes || '',
 });
 
+const formatAnnouncementForFrontend = (announcement) => ({
+  ...announcement,
+  date: announcement.published_at
+    ? new Date(announcement.published_at).toLocaleDateString()
+    : new Date(announcement.created_at).toLocaleDateString(),
+});
+
 export const AppProvider = ({ children }) => {
   // Current user and authentication
   const [currentUser, setCurrentUser] = useState(() => authService.getCurrentUser());
@@ -138,13 +143,17 @@ export const AppProvider = ({ children }) => {
   });
 
   // Main collections state
-  const [pets, setPets] = useState(initialPets);
+  const [pets, setPets] = useState([]);
+  const [petReportsLoading, setPetReportsLoading] = useState(true);
+  const [petReportsError, setPetReportsError] = useState('');
   const [users, setUsers] = useState(initialUsers);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState('');
   const [conversations, setConversations] = useState(initialConversations);
   const [sightings, setSightings] = useState(initialSightings);
-  const [announcements, setAnnouncements] = useState(initialAnnouncements);
+  const [announcements, setAnnouncements] = useState([]);
   const [complaints, setComplaints] = useState([]);
 
   // Categories & locations
@@ -174,20 +183,68 @@ export const AppProvider = ({ children }) => {
     }, 4500);
   }, []);
 
+  const refreshAnnouncements = useCallback(async (includeUnpublished = false) => {
+    try {
+      const records = includeUnpublished && currentRole === 'admin'
+        ? await announcementService.getAdminAnnouncements()
+        : await announcementService.getPublicAnnouncements();
+      setAnnouncements(records.map(formatAnnouncementForFrontend));
+      return records;
+    } catch (err) {
+      console.error('Failed to load announcements:', err);
+      throw err;
+    }
+  }, [currentRole]);
+
+  const addAnnouncement = async (data) => {
+    try {
+      const response = await announcementService.createAnnouncement({
+        ...data,
+        priority: String(data.priority || 'Normal').toLowerCase(),
+        target_audience: String(data.target || 'All Users').toLowerCase().replaceAll(' ', '_'),
+      });
+      setAnnouncements(prev => [formatAnnouncementForFrontend(response.data), ...prev]);
+      addToast(response.message || 'Announcement published.', 'success');
+      return response.data;
+    } catch (err) {
+      console.error('Failed to publish announcement:', err);
+      addToast(err.response?.data?.message || 'Could not publish this announcement.', 'error');
+      throw err;
+    }
+  };
+
+  const deleteAnnouncement = async (id) => {
+    try {
+      await announcementService.deleteAnnouncement(id);
+      setAnnouncements(prev => prev.filter(item => item.id !== id));
+      addToast('Announcement deleted.', 'success');
+    } catch (err) {
+      console.error('Failed to delete announcement:', err);
+      addToast(err.response?.data?.message || 'Could not delete this announcement.', 'error');
+      throw err;
+    }
+  };
+
   const removeToast = useCallback((id) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
   // 1. Fetch real pet reports from Laravel API
   const refreshPets = useCallback(async (filters = {}) => {
+    setPetReportsLoading(true);
+    setPetReportsError('');
     try {
       const res = await petReportService.getPetReports(filters);
-      if (res && res.data) {
-        const formatted = res.data.map(formatPetForFrontend).filter(Boolean);
-        setPets(formatted);
+      if (!Array.isArray(res?.data)) {
+        throw new Error('The pet reports response was invalid.');
       }
+      const formatted = res.data.map(formatPetForFrontend).filter(Boolean);
+      setPets(formatted);
     } catch (err) {
       console.error('Failed to load real pet reports from DB:', err);
+      setPetReportsError('Could not load pet reports. Please try again.');
+    } finally {
+      setPetReportsLoading(false);
     }
   }, []);
 
@@ -334,8 +391,11 @@ export const AppProvider = ({ children }) => {
     if (!authService.isAuthenticated()) {
       setNotifications([]);
       setUnreadNotifCount(0);
+      setNotificationsError('');
       return;
     }
+    setNotificationsLoading(true);
+    setNotificationsError('');
     try {
       const res = await notificationService.getNotifications();
       const records = Array.isArray(res.data) ? res.data : [];
@@ -345,13 +405,18 @@ export const AppProvider = ({ children }) => {
         type: n.type,
         title: n.title,
         message: n.message,
-        timestamp: new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: n.created_at
+          ? new Date(n.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+          : '',
         read: !!n.is_read,
         link: n.action_url || '/user/notifications',
       })));
       setUnreadNotifCount(Number(res.unread_count) || 0);
     } catch (err) {
       console.error('Failed to load notifications:', err);
+      setNotificationsError('Could not load notifications. Please try again.');
+    } finally {
+      setNotificationsLoading(false);
     }
   }, []);
 
@@ -485,6 +550,7 @@ export const AppProvider = ({ children }) => {
     refreshPets();
     refreshMetadata();
     refreshSightings();
+    refreshAnnouncements();
     if (authService.isAuthenticated()) {
       authService.getMe()
         .then(user => {
@@ -510,7 +576,22 @@ export const AppProvider = ({ children }) => {
           }
         });
     }
-  }, [refreshPets, refreshMetadata, refreshSightings, refreshNotifications, refreshUsers, refreshComplaints]);
+  }, [refreshPets, refreshMetadata, refreshSightings, refreshAnnouncements, refreshNotifications, refreshUsers, refreshComplaints]);
+
+  useEffect(() => {
+    if (!currentUser || !authService.isAuthenticated()) return undefined;
+
+    const refreshVisibleNotifications = () => {
+      if (document.visibilityState === 'visible') refreshNotifications();
+    };
+    const intervalId = window.setInterval(refreshVisibleNotifications, 30000);
+    window.addEventListener('focus', refreshVisibleNotifications);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshVisibleNotifications);
+    };
+  }, [currentUser, refreshNotifications]);
 
   // Authentication: Real Login
   const login = async (email, password) => {
@@ -577,6 +658,12 @@ export const AppProvider = ({ children }) => {
       setUnreadNotifCount(0);
       addToast('Signed out successfully.', 'info');
     }
+  };
+
+  const updateCurrentUser = (user) => {
+    setCurrentUser(user);
+    setCurrentRole(user?.role || 'user');
+    if (user) localStorage.setItem('petlove_user', JSON.stringify(user));
   };
 
   // Switch role helper for quick testing
@@ -794,12 +881,15 @@ export const AppProvider = ({ children }) => {
         currentUser,
         setCurrentUser,
         currentRole,
+        updateCurrentUser,
         switchRole,
         login,
         register,
         logout,
         loading,
         pets,
+        petReportsLoading,
+        petReportsError,
         refreshPets,
         addPet,
         updatePet,
@@ -812,6 +902,8 @@ export const AppProvider = ({ children }) => {
         notifications,
         refreshNotifications,
         unreadNotifCount,
+        notificationsLoading,
+        notificationsError,
         markNotificationRead,
         markAllNotificationsRead,
         conversations,
@@ -839,6 +931,9 @@ export const AppProvider = ({ children }) => {
         favorites,
         toggleFavorite,
         announcements,
+        refreshAnnouncements,
+        addAnnouncement,
+        deleteAnnouncement,
         complaints,
         refreshComplaints,
         updateComplaint,

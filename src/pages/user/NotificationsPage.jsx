@@ -1,22 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import {
   Bell,
-  Check,
   CheckCheck,
   GitCompare,
   MessageSquare,
-  FileCheck,
-  Eye,
-  Trash2,
-  Filter
+  FileCheck
 } from 'lucide-react';
 
 const NotificationsPage = () => {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useApp();
+  const {
+    notifications,
+    refreshNotifications,
+    notificationsLoading,
+    notificationsError,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useApp();
   const [filter, setFilter] = useState('all'); // all, unread, match, message
   const navigate = useNavigate();
+
+  useEffect(() => {
+    refreshNotifications();
+  }, [refreshNotifications]);
 
   const filtered = notifications.filter(n => {
     if (filter === 'unread') return !n.read;
@@ -28,7 +35,7 @@ const NotificationsPage = () => {
   const getIcon = (type) => {
     if (type === 'match') return <GitCompare className="w-5 h-5 text-amber-600" />;
     if (type === 'message') return <MessageSquare className="w-5 h-5 text-blue-600" />;
-    if (type === 'status') return <FileCheck className="w-5 h-5 text-emerald-600" />;
+    if (type === 'status' || type === 'reunited') return <FileCheck className="w-5 h-5 text-emerald-600" />;
     return <Bell className="w-5 h-5 text-amber-500" />;
   };
 
@@ -80,7 +87,16 @@ const NotificationsPage = () => {
 
       {/* Notification List */}
       <div className="space-y-3">
-        {filtered.length > 0 ? (
+        {notificationsError && (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {notificationsError}
+          </div>
+        )}
+        {notificationsLoading && notifications.length === 0 ? (
+          <div className="bg-white rounded-3xl p-12 text-center border border-stone-200 text-stone-500 text-xs">
+            Loading notifications...
+          </div>
+        ) : filtered.length > 0 ? (
           filtered.map(notif => (
             <div
               key={notif.id}
@@ -124,7 +140,7 @@ const NotificationsPage = () => {
           ))
         ) : (
           <div className="bg-white rounded-3xl p-12 text-center border border-dashed border-stone-200 text-stone-500 text-xs">
-            No notifications in this filter category.
+            {notificationsError ? 'Notifications could not be loaded.' : 'No notifications in this filter category.'}
           </div>
         )}
       </div>

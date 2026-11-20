@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-labelledby="title">
+  <title id="title">Pet photo unavailable</title>
+  <rect width="640" height="480" fill="#f5f2eb"/>
+  <circle cx="320" cy="210" r="104" fill="#e9e2d4"/>
+  <g fill="#b9a98e">
+    <ellipse cx="273" cy="178" rx="23" ry="31" transform="rotate(-32 273 178)"/>
+    <ellipse cx="367" cy="178" rx="23" ry="31" transform="rotate(32 367 178)"/>
+    <ellipse cx="245" cy="231" rx="22" ry="29" transform="rotate(-55 245 231)"/>
+    <ellipse cx="395" cy="231" rx="22" ry="29" transform="rotate(55 395 231)"/>
+    <path d="M320 217c-28 0-48 21-48 45 0 21 17 35 48 35s48-14 48-35c0-24-20-45-48-45z"/>
+  </g>
+  <text x="320" y="376" fill="#736858" font-family="Arial, sans-serif" font-size="24" text-anchor="middle">Pet photo unavailable</text>
+</svg>

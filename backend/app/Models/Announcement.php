@@ -12,6 +12,7 @@ class Announcement extends Model
     protected $fillable = [
         'title',
         'content',
+        'category',
         'priority',
         'target_audience',
         'is_published',

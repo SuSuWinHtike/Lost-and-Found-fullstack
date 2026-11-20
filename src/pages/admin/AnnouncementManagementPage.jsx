@@ -1,39 +1,61 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
-  Megaphone,
   Plus,
   Trash2,
-  Calendar,
-  AlertCircle,
-  CheckCircle2,
   Send,
-  Eye
 } from 'lucide-react';
 
 const AnnouncementManagementPage = () => {
-  const { announcements, addAnnouncement, deleteAnnouncement } = useApp();
+  const { announcements, refreshAnnouncements, addAnnouncement, deleteAnnouncement } = useApp();
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Public Welfare');
   const [priority, setPriority] = useState('Normal');
-  const [target, setTarget] = useState('All Users');
   const [content, setContent] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleCreate = (e) => {
+  useEffect(() => {
+    let active = true;
+    refreshAnnouncements(true)
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || 'Could not load announcements.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshAnnouncements]);
+
+  const handleCreate = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
+    if (!title.trim() || !content.trim() || saving) return;
 
-    addAnnouncement({
-      title,
-      category,
-      priority,
-      target,
-      content
-    });
+    setSaving(true);
+    setError('');
+    try {
+      await addAnnouncement({ title: title.trim(), category, priority, content: content.trim() });
+      setTitle('');
+      setContent('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not publish this announcement.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    setTitle('');
-    setContent('');
+  const handleDelete = async (id) => {
+    setError('');
+    try {
+      await deleteAnnouncement(id);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete this announcement.');
+    }
   };
 
   return (
@@ -48,7 +70,7 @@ const AnnouncementManagementPage = () => {
           Announcement Management
         </h1>
         <p className="text-xs sm:text-sm text-stone-500 mt-1">
-          Publish system-wide alerts, free veterinary campaigns, and community safety guidelines to pet parents.
+        Publish persistent alerts and community updates for visitors and pet owners.
         </p>
       </div>
 
@@ -86,6 +108,19 @@ const AnnouncementManagementPage = () => {
                 <option value="Community Event">Community Event</option>
               </select>
             </div>
+            <div>
+              <label className="block font-bold text-stone-700 uppercase mb-1">Priority</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 font-bold text-stone-800 bg-white"
+              >
+                <option value="Low">Low</option>
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -103,23 +138,32 @@ const AnnouncementManagementPage = () => {
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow flex items-center gap-1.5"
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow flex items-center gap-1.5 disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
-              Publish Announcement
+              {saving ? 'Publishing…' : 'Publish Announcement'}
             </button>
           </div>
         </form>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
+
       {/* Announcements List */}
       <div className="space-y-4">
         <h3 className="font-extrabold text-base text-stone-900">
-          Published Announcements ({announcements.length})
+          Published Announcements ({loading ? '…' : announcements.length})
         </h3>
 
         <div className="space-y-3">
-          {announcements.map(item => (
+          {loading ? (
+            <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">Loading announcements…</div>
+          ) : announcements.length > 0 ? announcements.map(item => (
             <div
               key={item.id}
               className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -129,6 +173,7 @@ const AnnouncementManagementPage = () => {
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
                     {item.category}
                   </span>
+                  <span className="text-[10px] font-bold uppercase text-stone-500">{item.priority}</span>
                   <span className="text-xs text-stone-400">• {item.date}</span>
                 </div>
                 <h4 className="font-extrabold text-sm text-stone-900">{item.title}</h4>
@@ -137,7 +182,7 @@ const AnnouncementManagementPage = () => {
 
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 <button
-                  onClick={() => deleteAnnouncement(item.id)}
+                  onClick={() => handleDelete(item.id)}
                   className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition border border-stone-200"
                   title="Delete Announcement"
                 >
@@ -145,7 +190,11 @@ const AnnouncementManagementPage = () => {
                 </button>
               </div>
             </div>
-          ))}
+          )) : (
+            <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-500">
+              No announcements have been published.
+            </div>
+          )}
         </div>
       </div>
 

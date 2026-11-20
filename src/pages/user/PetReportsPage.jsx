@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import PetCard from '../../components/user/PetCard';
 import {
@@ -15,11 +15,23 @@ import {
   PawPrint,
   Heart,
   Clock,
-  Gift
+  Gift,
+  PlusCircle
 } from 'lucide-react';
 
 const PetReportsPage = () => {
-  const { pets, refreshPets, setSelectedPetForModal, petTypes, breeds, colours, locations, favorites, loading } = useApp();
+  const {
+    pets,
+    refreshPets,
+    setSelectedPetForModal,
+    petTypes,
+    breeds,
+    colours,
+    locations,
+    favorites,
+    petReportsLoading,
+    petReportsError,
+  } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Load latest real data from MySQL on mount
@@ -220,6 +232,13 @@ const PetReportsPage = () => {
           <p className="text-xs sm:text-sm text-stone-500 mt-1 max-w-xl">
             Browse and filter all missing and discovered cats and dogs in one unified community board.
           </p>
+          <Link
+            to="/user/create-report"
+            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-amber-600"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Report a Pet
+          </Link>
         </div>
 
         {/* The 3 Main Tabs: All Pets, Lost Pets, Found Pets */}
@@ -502,7 +521,22 @@ const PetReportsPage = () => {
       </div>
 
       {/* Pet Cards Grid */}
-      {filteredPets.length > 0 ? (
+      {petReportsError && (
+        <div role="alert" className="max-w-lg mx-auto rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-700">
+          {petReportsError}
+          <button
+            onClick={() => refreshPets()}
+            className="ml-2 font-bold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {petReportsLoading ? (
+        <div className="rounded-3xl border border-stone-200 bg-white p-12 text-center text-sm text-stone-500">
+          Loading pet reports...
+        </div>
+      ) : filteredPets.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredPets.map(pet => (
             <PetCard
@@ -521,8 +555,19 @@ const PetReportsPage = () => {
             No pet reports found
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed font-medium">
-            Try adjusting your search keywords, clicking another quick filter chip, or clearing all filters.
+            {pets.length === 0
+              ? 'No pet reports have been posted yet.'
+              : 'Try adjusting your search keywords, clicking another quick filter chip, or clearing all filters.'}
           </p>
+          {pets.length === 0 && (
+            <Link
+              to="/user/create-report"
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-xs font-extrabold text-white transition hover:bg-amber-600"
+            >
+              <PlusCircle className="h-4 w-4" />
+              Create the First Report
+            </Link>
+          )}
           <button
             onClick={handleClearFilters}
             className="px-6 py-3 rounded-full bg-amber-500 text-white font-black text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20 cursor-pointer"

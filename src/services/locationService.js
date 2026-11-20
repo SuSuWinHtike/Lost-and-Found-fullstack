@@ -15,6 +15,31 @@ export const locationService = {
     const response = await api.get('/colors');
     return response.data.data;
   },
+
+  async getAdminLocations() {
+    const response = await api.get('/admin/locations');
+    return response.data.data;
+  },
+
+  async createRegion(data) {
+    const response = await api.post('/admin/locations/regions', data);
+    return response.data;
+  },
+
+  async deleteRegion(id) {
+    const response = await api.delete(`/admin/locations/regions/${id}`);
+    return response.data;
+  },
+
+  async createTownship(data) {
+    const response = await api.post('/admin/locations/townships', data);
+    return response.data;
+  },
+
+  async deleteTownship(id) {
+    const response = await api.delete(`/admin/locations/townships/${id}`);
+    return response.data;
+  },
 };
 
 export default locationService;

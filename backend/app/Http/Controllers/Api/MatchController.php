@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PetReport;
+use App\Models\PlatformSetting;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ class MatchController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        $minimumScore = PlatformSetting::current()->matching_threshold;
 
         // Retrieve active lost pets submitted by the authenticated user
         $userLostPets = PetReport::with(['category', 'breed', 'color', 'stateRegion', 'township', 'images', 'user'])
@@ -127,8 +129,7 @@ class MatchController extends Controller
                     }
                 }
 
-                // Only include if match score is >= 50%
-                if ($score >= 50.0) {
+                if ($score >= $minimumScore) {
                     $matches[] = [
                         'id' => "m_{$lost->id}_{$found->id}",
                         'confidence_score' => round($score, 1),
@@ -148,6 +149,7 @@ class MatchController extends Controller
             'status' => 'success',
             'has_user_lost_reports' => true,
             'has_user_found_reports' => $userFoundPetsCount > 0,
+            'minimum_match_score' => $minimumScore,
             'total_lost_reports' => $userLostPets->count(),
             'total_matches' => count($matches),
             'data' => $matches,

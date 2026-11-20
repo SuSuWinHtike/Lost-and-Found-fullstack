@@ -16,11 +16,12 @@ import {
   Users,
   Compass,
   Filter,
-  Phone
+  Phone,
+  Megaphone
 } from 'lucide-react';
 
 const HomePage = () => {
-  const { pets, setSelectedPetForModal, petTypes, breeds, locations } = useApp();
+  const { pets, setSelectedPetForModal, petTypes, breeds, locations, announcements } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -58,8 +59,7 @@ const HomePage = () => {
     return true;
   }).slice(0, 6);
 
-  const totalLost = pets.filter(p => p.reportType === 'lost').length;
-  const totalFound = pets.filter(p => p.reportType === 'found').length;
+  const activeReports = pets.filter(p => p.status !== 'Reunited').length;
   const totalReunited = pets.filter(p => p.status === 'Reunited').length;
 
   return (
@@ -119,12 +119,12 @@ const HomePage = () => {
             {/* Bottom Quick Metrics Counter */}
             <div className="relative z-10 pt-8 mt-12 border-t border-amber-900/10 flex flex-wrap items-center gap-6 sm:gap-10 text-stone-800">
               <div className="flex items-center gap-2.5">
-                <span className="text-3xl font-black text-amber-600 tracking-tight">{totalLost + totalFound}+</span>
+                <span className="text-3xl font-black text-amber-600 tracking-tight">{activeReports}</span>
                 <span className="text-xs font-bold text-stone-600 leading-tight">Active Pet<br/>Reports</span>
               </div>
               <div className="w-px h-8 bg-amber-300/60 hidden sm:block" />
               <div className="flex items-center gap-2.5">
-                <span className="text-3xl font-black text-emerald-600 tracking-tight">{totalReunited + 18}+</span>
+                <span className="text-3xl font-black text-emerald-600 tracking-tight">{totalReunited}</span>
                 <span className="text-xs font-bold text-stone-600 leading-tight">Reunited<br/>Families 🎉</span>
               </div>
               <div className="w-px h-8 bg-amber-300/60 hidden sm:block" />
@@ -307,6 +307,33 @@ const HomePage = () => {
         </div>
       </section>
 
+      {announcements.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-labelledby="community-updates-title">
+          <div className="flex items-end justify-between gap-4 mb-5">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                <Megaphone className="h-3.5 w-3.5" /> Community noticeboard
+              </span>
+              <h2 id="community-updates-title" className="mt-2 text-xl font-black text-stone-900 sm:text-2xl">Latest announcements</h2>
+            </div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {announcements.slice(0, 3).map((announcement) => (
+              <article key={announcement.id} className="rounded-2xl border border-amber-100 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-amber-800">
+                    {announcement.category}
+                  </span>
+                  <span className="text-xs text-stone-400">{announcement.date}</span>
+                </div>
+                <h3 className="mt-3 font-extrabold text-stone-900">{announcement.title}</h3>
+                <p className="mt-2 line-clamp-3 text-sm leading-6 text-stone-600">{announcement.content}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* How It Works Section */}
       <section id="how-it-works" className="max-w-7xl mx-auto scroll-mt-24 px-4 sm:px-6 lg:px-8 pt-6">
         <div className="bg-white rounded-[36px] p-8 sm:p-12 lg:p-16 border border-stone-200/80 pet-card-shadow">
@@ -318,7 +345,7 @@ const HomePage = () => {
               How PetLove Works
             </h2>
             <p className="text-xs sm:text-sm text-stone-500">
-              Our automated matching algorithms and volunteer network unite pet owners and compassionate rescuers swiftly.
+              Our matching tools help pet owners and community members connect around lost and found reports.
             </p>
           </div>
 
@@ -349,7 +376,7 @@ const HomePage = () => {
                   Match & Sightings
                 </h3>
                 <p className="text-xs text-stone-600 leading-relaxed font-medium">
-                  Our system compares breed, coat color, and geographic distance to generate high-accuracy Possible Matches and alert nearby citizens.
+                  The system compares breed, coat color, and location to suggest possible matches. Review leads and contact report owners directly.
                 </p>
               </div>
               <div className="pt-2 text-orange-700 text-xs font-black">
@@ -388,7 +415,7 @@ const HomePage = () => {
               Found a Stray Pet or Lost Your Own?
             </h2>
             <p className="text-stone-300 text-xs sm:text-sm leading-relaxed">
-              Every report created triggers instant community notifications to local volunteers. Be a hero for a pet today.
+              New reports are reviewed by admins before appearing publicly. Browse approved listings and share them with your community.
             </p>
           </div>
 

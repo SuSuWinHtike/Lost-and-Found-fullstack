@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useApp, formatPetForFrontend } from '../../context/AppContext';
+import { useApp, formatPetForFrontend, PET_IMAGE_PLACEHOLDER } from '../../context/AppContext';
 import petReportService from '../../services/petReportService';
 import Badge from '../../components/common/Badge';
 import {
@@ -338,16 +338,21 @@ const MyReportsPage = () => {
                 {/* Left: Thumbnail & Details */}
                 <div className="flex items-start gap-4">
                   <img
-                    src={pet.images?.[0] || 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=400&q=80'}
+                    src={pet.images?.[0] || PET_IMAGE_PLACEHOLDER}
                     alt={pet.petName}
                     className="w-20 h-20 rounded-2xl object-cover border border-amber-200 flex-shrink-0"
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = PET_IMAGE_PLACEHOLDER;
+                    }}
                   />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <h3 className="font-extrabold text-base text-stone-900">
                         {pet.petName}
                       </h3>
-                      <Badge type={pet.status === 'Reunited' ? 'Reunited' : pet.reportType} />
+                      <Badge type={pet.reportType} />
+                      <Badge type={pet.status} />
                       <span className="text-xs font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md">
                         {pet.petType}
                       </span>

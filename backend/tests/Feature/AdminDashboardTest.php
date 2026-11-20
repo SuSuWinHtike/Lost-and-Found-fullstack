@@ -53,7 +53,10 @@ class AdminDashboardTest extends TestCase
             ->assertJsonPath('data.totals.pending_reports', 1)
             ->assertJsonPath('data.totals.active_complaints', 1)
             ->assertJsonPath('data.pet_categories.0.name', 'Dog')
-            ->assertJsonPath('data.pet_categories.0.value', 1);
+            ->assertJsonPath('data.pet_categories.0.value', 1)
+            ->assertJsonPath('data.regional_distribution.0.region', 'Yangon Region')
+            ->assertJsonPath('data.regional_distribution.0.total', 1)
+            ->assertJsonPath('data.regional_distribution.0.active', 1);
 
         $this->assertContains([
             'month' => now()->format('M'),

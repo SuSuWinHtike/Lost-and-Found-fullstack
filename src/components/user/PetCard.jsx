@@ -1,6 +1,6 @@
 import React from 'react';
 import Badge from '../common/Badge';
-import { useApp } from '../../context/AppContext';
+import { PET_IMAGE_PLACEHOLDER, useApp } from '../../context/AppContext';
 import { MapPin, Calendar, Eye, Sparkles, ChevronRight, Heart } from 'lucide-react';
 
 const PetCard = ({ pet, onSelect }) => {
@@ -11,9 +11,7 @@ const PetCard = ({ pet, onSelect }) => {
   const isLost = pet.reportType === 'lost';
   const isFavorite = favorites?.includes(pet.id);
 
-  const defaultFallback = pet.petType === 'Cat'
-    ? 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80'
-    : 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=600&q=80';
+  const defaultFallback = PET_IMAGE_PLACEHOLDER;
 
   const mainImage = pet.images && pet.images.length > 0
     ? pet.images[0]

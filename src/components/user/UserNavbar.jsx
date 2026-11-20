@@ -60,10 +60,11 @@ const UserNavbar = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Top Nav Items (Dashboard and My Reports are moved to Profile Pop-up as requested!)
+  // Keep the user's reports directly accessible from the top navigation.
   const navLinks = [
     { name: 'Home', path: '/', icon: Home },
     { name: 'Pet Reports', path: '/user/pet-reports', icon: Search },
+    { name: 'My Reports', path: '/user/my-reports', icon: FileText },
     { name: 'Possible Matches', path: '/user/matches', icon: GitCompare, badge: 2 },
     { name: 'Messages', path: '/user/messages', icon: MessageSquare, badge: unreadMessages },
   ];

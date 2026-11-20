@@ -14,6 +14,61 @@ class AdminPetReportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_new_reports_are_pending_and_only_approved_reports_are_public(): void
+    {
+        $reporter = User::factory()->create();
+        $category = PetCategory::firstOrCreate(
+            ['name' => 'Dog'],
+            ['slug' => 'dog'],
+        );
+        $region = StateRegion::firstOrCreate(['name' => 'Yangon Region']);
+        $township = CityTownship::firstOrCreate([
+            'state_region_id' => $region->id,
+            'name' => 'Kamayut Township',
+        ]);
+
+        $createdResponse = $this->actingAs($reporter)
+            ->postJson('/api/pet-reports', [
+                'type' => 'lost',
+                'category_id' => $category->id,
+                'pet_name' => 'New Pet',
+                'gender' => 'unknown',
+                'event_date' => now()->toDateString(),
+                'state_region_id' => $region->id,
+                'township_id' => $township->id,
+                'contact_name' => $reporter->name,
+                'contact_phone' => '0912345678',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        $pendingReportId = $createdResponse->json('data.id');
+        $approvedReport = $this->createReport($reporter, 'found', 'approved');
+        $rejectedReport = $this->createReport($reporter, 'lost', 'rejected');
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/pet-reports')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $approvedReport->id)
+            ->assertJsonPath('data.0.status', 'approved');
+
+        $this->getJson("/api/pet-reports/{$pendingReportId}")->assertNotFound();
+        $this->getJson("/api/pet-reports/{$rejectedReport->id}")->assertNotFound();
+
+        $this->actingAs($reporter)
+            ->getJson("/api/pet-reports/{$pendingReportId}")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending');
+
+        $this->actingAs($reporter)
+            ->getJson('/api/my-reports')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonFragment(['id' => $pendingReportId, 'status' => 'pending'])
+            ->assertJsonFragment(['id' => $rejectedReport->id, 'status' => 'rejected']);
+    }
+
     public function test_admin_can_list_all_report_statuses_and_moderate_reports(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -33,6 +88,18 @@ class AdminPetReportTest extends TestCase
             ->patchJson("/api/admin/pet-reports/{$pendingReport->id}/status", ['status' => 'approved'])
             ->assertOk()
             ->assertJsonPath('data.status', 'approved');
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $reporter->id,
+            'type' => 'status',
+            'title' => 'Pet report approved',
+            'is_read' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson("/api/admin/pet-reports/{$pendingReport->id}/status", ['status' => 'approved'])
+            ->assertOk();
+        $this->assertDatabaseCount('notifications', 1);
 
         $this->actingAs($admin)
             ->deleteJson("/api/admin/pet-reports/{$rejectedReport->id}")

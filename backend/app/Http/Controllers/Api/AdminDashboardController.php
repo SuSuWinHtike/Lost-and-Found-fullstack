@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Complaint;
 use App\Models\PetCategory;
 use App\Models\PetReport;
+use App\Models\StateRegion;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +87,21 @@ class AdminDashboardController extends Controller
                     ->map(fn (PetCategory $category) => [
                         'name' => $category->name,
                         'value' => $category->pet_reports_count,
+                    ])
+                    ->values(),
+                'regional_distribution' => StateRegion::query()
+                    ->withCount([
+                        'petReports as total_reports',
+                        'petReports as active_reports' => fn ($query) => $query->whereIn('status', ['pending', 'approved']),
+                        'petReports as reunited_reports' => fn ($query) => $query->where('status', 'reunited'),
+                    ])
+                    ->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->map(fn (StateRegion $region) => [
+                        'region' => $region->name,
+                        'total' => $region->total_reports,
+                        'active' => $region->active_reports,
+                        'reunited' => $region->reunited_reports,
                     ])
                     ->values(),
                 'recent_activities' => $recentActivities,

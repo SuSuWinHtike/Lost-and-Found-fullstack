@@ -1,7 +1,10 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
+import { useApp } from './context/AppContext';
+import api from './services/api';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { useEffect, useState } from 'react';
 
 // Layouts
 import PublicLayout from './layouts/PublicLayout';
@@ -35,11 +38,79 @@ import AnnouncementManagementPage from './pages/admin/AnnouncementManagementPage
 import SystemReportsPage from './pages/admin/SystemReportsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 
+const PlatformAvailabilityGate = ({ children }) => {
+  const { currentUser, logout } = useApp();
+  const location = useLocation();
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const checkStatus = () => api.get('/system/status')
+      .then((response) => {
+        if (!active) return;
+        setMaintenanceMode(Boolean(response.data.data.maintenance_mode));
+        setError('');
+      })
+      .catch(() => {
+        if (active) setError('Could not verify platform availability. Check the backend connection and retry.');
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+
+    checkStatus();
+    const intervalId = window.setInterval(checkStatus, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  if (checking) {
+    return <div className="grid min-h-screen place-items-center text-sm font-medium text-stone-500">Checking platform status…</div>;
+  }
+
+  if (error) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-stone-50 p-6">
+        <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="text-xl font-black text-stone-900">Unable to check service status</h1>
+          <p className="mt-2 text-sm text-stone-600">{error}</p>
+          <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Retry</button>
+        </div>
+      </div>
+    );
+  }
+
+  const canLoginForAdmin = location.pathname === '/login' && !currentUser;
+  if (maintenanceMode && currentUser?.role !== 'admin' && !canLoginForAdmin) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#FCF9F2] p-6">
+        <div className="max-w-lg rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-lg">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-amber-100 text-amber-700">!</span>
+          <h1 className="mt-5 text-2xl font-black text-stone-900">We’ll be back soon</h1>
+          <p className="mt-2 text-sm leading-6 text-stone-600">PetLove is temporarily in maintenance mode. Please check back shortly.</p>
+          {currentUser ? (
+            <button type="button" onClick={logout} className="mt-6 rounded-xl border border-stone-200 px-4 py-2 text-sm font-bold text-stone-700 hover:bg-stone-50">Sign out</button>
+          ) : (
+            <Link to="/login" className="mt-6 inline-flex rounded-xl border border-stone-200 px-4 py-2 text-sm font-bold text-stone-700 hover:bg-stone-50">Administrator sign in</Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return children;
+};
+
 function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
         <BrowserRouter>
+        <PlatformAvailabilityGate>
         <Routes>
           {/* Public Portal Routes */}
           <Route element={<PublicLayout />}>
@@ -80,6 +151,7 @@ function App() {
           {/* Fallback to Home */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </PlatformAvailabilityGate>
       </BrowserRouter>
     </AppProvider>
     </ErrorBoundary>
