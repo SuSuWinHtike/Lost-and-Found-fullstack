@@ -11,6 +11,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 
 class AdminDashboardController extends Controller
@@ -58,6 +59,19 @@ class AdminDashboardController extends Controller
         }
 
         $recentActivities = $this->recentActivities();
+        $complaintStatusCounts = Complaint::query()
+            ->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+        $complaintCategoryCounts = Complaint::query()
+            ->select('subject', DB::raw('count(*) as total'))
+            ->groupBy('subject')
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn (Complaint $complaint) => [
+                'category' => $complaint->subject,
+                'total' => $complaint->total,
+            ]);
 
         return response()->json([
             'status' => 'success',
@@ -72,9 +86,27 @@ class AdminDashboardController extends Controller
                     'reunited_pets' => PetReport::query()->where('status', 'reunited')->count(),
                     'pending_reports' => PetReport::query()->where('status', 'pending')->count(),
                     'active_complaints' => Complaint::query()
-                        ->whereIn('status', ['pending', 'in_review'])
+                        ->whereIn('status', ['pending', 'in_review', 'under_review', 'need_more_information'])
                         ->count(),
+                    'total_complaints' => Complaint::query()->count(),
+                    'pending_complaints' => (int) ($complaintStatusCounts['pending'] ?? 0),
+                    'under_review_complaints' => (int) ($complaintStatusCounts['under_review'] ?? 0) + (int) ($complaintStatusCounts['in_review'] ?? 0),
+                    'resolved_complaints' => (int) ($complaintStatusCounts['resolved'] ?? 0),
+                    'rejected_complaints' => (int) ($complaintStatusCounts['rejected'] ?? 0) + (int) ($complaintStatusCounts['dismissed'] ?? 0),
                 ],
+                'complaint_status_statistics' => [
+                    'pending' => (int) ($complaintStatusCounts['pending'] ?? 0),
+                    'under_review' => (int) ($complaintStatusCounts['under_review'] ?? 0) + (int) ($complaintStatusCounts['in_review'] ?? 0),
+                    'need_more_information' => (int) ($complaintStatusCounts['need_more_information'] ?? 0),
+                    'resolved' => (int) ($complaintStatusCounts['resolved'] ?? 0),
+                    'rejected' => (int) ($complaintStatusCounts['rejected'] ?? 0) + (int) ($complaintStatusCounts['dismissed'] ?? 0),
+                ],
+                'complaint_category_statistics' => $complaintCategoryCounts,
+                'recent_complaints' => Complaint::query()
+                    ->with(['user:id,name', 'reportedUser:id,name', 'petReport:id,pet_name'])
+                    ->latest()
+                    ->limit(8)
+                    ->get(['id', 'user_id', 'reported_user_id', 'pet_report_id', 'subject', 'status', 'created_at']),
                 'monthly_activity' => $monthKeys->map(fn (string $key) => [
                     'month' => Carbon::createFromFormat('Y-m', $key)->format('M'),
                     ...$monthlyActivity[$key],

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import locationService from '../../services/locationService';
-import { Building, MapPin, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Building, Check, MapPin, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 
 const LocationManagementPage = () => {
   const { addToast, refreshMetadata } = useApp();
@@ -9,6 +9,7 @@ const LocationManagementPage = () => {
   const [selectedRegionId, setSelectedRegionId] = useState('');
   const [regionName, setRegionName] = useState('');
   const [townshipName, setTownshipName] = useState('');
+  const [editingLocation, setEditingLocation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -18,7 +19,11 @@ const LocationManagementPage = () => {
       const records = await locationService.getAdminLocations();
       setError('');
       setRegions(records);
-      setSelectedRegionId((current) => current || String(records[0]?.id || ''));
+      setSelectedRegionId((current) => (
+        records.some((region) => String(region.id) === current)
+          ? current
+          : String(records[0]?.id || '')
+      ));
     } catch (err) {
       setError(err.response?.data?.message || 'Could not load regions and townships.');
     } finally {
@@ -70,30 +75,58 @@ const LocationManagementPage = () => {
     }
   };
 
+  const handleUpdateLocation = async (event) => {
+    event.preventDefault();
+    if (!editingLocation?.name.trim() || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = editingLocation.type === 'region'
+        ? await locationService.updateRegion(editingLocation.id, { name: editingLocation.name.trim() })
+        : await locationService.updateTownship(editingLocation.id, { name: editingLocation.name.trim() });
+      setEditingLocation(null);
+      addToast(response.message || 'Location updated.', 'success');
+      await refreshMetadata();
+      await loadLocations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update this location.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDeleteRegion = async (region) => {
-    if (!window.confirm(`Delete ${region.name} and its townships?`)) return;
+    if (saving || !window.confirm(`Delete ${region.name} and its townships?`)) return;
+    setSaving(true);
     setError('');
     try {
       const response = await locationService.deleteRegion(region.id);
+      if (editingLocation?.id === region.id) setEditingLocation(null);
       if (String(selectedRegionId) === String(region.id)) setSelectedRegionId('');
       addToast(response.message || 'Region deleted.', 'success');
       await refreshMetadata();
       await loadLocations();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete this region.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDeleteTownship = async (township) => {
-    if (!window.confirm(`Delete ${township.name}?`)) return;
+    if (saving || !window.confirm(`Delete ${township.name}?`)) return;
+    setSaving(true);
     setError('');
     try {
       const response = await locationService.deleteTownship(township.id);
+      if (editingLocation?.id === township.id) setEditingLocation(null);
       addToast(response.message || 'Township deleted.', 'success');
       await refreshMetadata();
       await loadLocations();
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete this township.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -197,35 +230,101 @@ const LocationManagementPage = () => {
         ) : regions.length ? regions.map((region) => (
           <article key={region.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <header className="flex items-center justify-between gap-3 border-b border-stone-100 bg-stone-50/70 px-4 py-3 sm:px-5">
-              <h3 className="flex min-w-0 items-center gap-2 font-extrabold text-stone-900">
+              <div className="flex min-w-0 items-center gap-2 font-extrabold text-stone-900">
                 <MapPin className="h-4 w-4 shrink-0 text-amber-600" />
-                <span className="truncate">{region.name}</span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-stone-500">{region.townships?.length || 0}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => handleDeleteRegion(region)}
-                aria-label={`Delete ${region.name}`}
-                title="Regions with existing reports cannot be deleted"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+                {editingLocation?.type === 'region' && editingLocation.id === region.id ? (
+                  <form onSubmit={handleUpdateLocation} className="flex min-w-0 items-center gap-1.5">
+                    <input
+                      autoFocus
+                      value={editingLocation.name}
+                      onChange={(event) => setEditingLocation((current) => ({ ...current, name: event.target.value }))}
+                      aria-label={`Edit ${region.name}`}
+                      maxLength={255}
+                      required
+                      className="min-h-9 min-w-0 rounded-lg border border-stone-300 bg-white px-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+                    />
+                    <button type="submit" disabled={saving} aria-label="Save region name" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+                      <Check className="h-4 w-4" />
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setEditingLocation(null)} aria-label="Cancel region edit" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-50">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <span className="truncate">{region.name}</span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-stone-500">{region.townships?.length || 0}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingLocation({ type: 'region', id: region.id, name: region.name })}
+                      aria-label={`Edit ${region.name}`}
+                      title="Edit region name"
+                      disabled={saving}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+              {!(editingLocation?.type === 'region' && editingLocation.id === region.id) && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRegion(region)}
+                  aria-label={`Delete ${region.name}`}
+                  title="Regions with existing reports cannot be deleted"
+                  disabled={saving}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </header>
             <div className="flex flex-wrap gap-2 p-4 sm:p-5">
               {region.townships?.length ? region.townships.map((township) => (
-                <span key={township.id} className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white py-1 pl-3 pr-1 text-sm text-stone-700">
-                  {township.name}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteTownship(township)}
-                    aria-label={`Delete ${township.name}`}
-                    title="Townships with existing reports cannot be deleted"
-                    className="grid h-7 w-7 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </span>
+                editingLocation?.type === 'township' && editingLocation.id === township.id ? (
+                  <form key={township.id} onSubmit={handleUpdateLocation} className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white p-1">
+                    <input
+                      autoFocus
+                      value={editingLocation.name}
+                      onChange={(event) => setEditingLocation((current) => ({ ...current, name: event.target.value }))}
+                      aria-label={`Edit ${township.name}`}
+                      maxLength={255}
+                      required
+                      className="min-h-8 min-w-0 rounded-lg px-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-100 sm:w-40"
+                    />
+                    <button type="submit" disabled={saving} aria-label="Save township name" className="grid h-7 w-7 place-items-center rounded-lg text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setEditingLocation(null)} aria-label="Cancel township edit" className="grid h-7 w-7 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-50">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                ) : (
+                  <span key={township.id} className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white py-1 pl-3 pr-1 text-sm text-stone-700">
+                    {township.name}
+                    <button
+                      type="button"
+                      onClick={() => setEditingLocation({ type: 'township', id: township.id, name: township.name })}
+                      aria-label={`Edit ${township.name}`}
+                      title="Edit township name"
+                      disabled={saving}
+                      className="grid h-7 w-7 place-items-center rounded-lg text-stone-400 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTownship(township)}
+                      aria-label={`Delete ${township.name}`}
+                      title="Townships with existing reports cannot be deleted"
+                      disabled={saving}
+                      className="grid h-7 w-7 place-items-center rounded-lg text-stone-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                )
               )) : <p className="text-sm text-stone-400">No townships added yet.</p>}
             </div>
           </article>

@@ -57,3 +57,16 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Demo Data
+
+For a fresh database, run `php artisan migrate --seed` to create the demo users and pet reports. The demo accounts include a report with three cat photos, shown as a gallery in the report details.
+
+| Account | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@petlove.org` | `admin123` |
+| Kyaw Zin Htet | `kyawzin@gmail.com` | `password123` |
+| Ma Sandar | `sandar@gmail.com` | `password123` |
+| Thiri Moe | `thiri.demo@example.com` | `password123` |
+
+The demo data seeder can also be safely run by itself with `php artisan db:seed --class=DemoAccountAndPhotosSeeder`.

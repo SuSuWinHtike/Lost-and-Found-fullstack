@@ -24,6 +24,7 @@ const PetDetailModal = () => {
   const [showComplaintForm, setShowComplaintForm] = useState(false);
   const [complaintSubject, setComplaintSubject] = useState('');
   const [complaintDescription, setComplaintDescription] = useState('');
+  const [complaintEvidence, setComplaintEvidence] = useState([]);
   const [isSubmittingComplaint, setIsSubmittingComplaint] = useState(false);
   const navigate = useNavigate();
 
@@ -124,14 +125,16 @@ const PetDetailModal = () => {
 
     setIsSubmittingComplaint(true);
     try {
-      const response = await complaintService.submitComplaint({
-        pet_report_id: reportId,
-        subject: complaintSubject,
-        description: complaintDescription.trim(),
-      });
+      const payload = new FormData();
+      payload.append('pet_report_id', String(reportId));
+      payload.append('subject', complaintSubject);
+      payload.append('description', complaintDescription.trim());
+      complaintEvidence.forEach((file) => payload.append('evidence[]', file));
+      const response = await complaintService.submitComplaint(payload);
       setShowComplaintForm(false);
       setComplaintSubject('');
       setComplaintDescription('');
+      setComplaintEvidence([]);
       addToast(response.message || 'Your complaint has been sent to the moderation team.', 'success');
     } catch (error) {
       const message = error.response?.data?.errors?.description?.[0]
@@ -536,10 +539,12 @@ const PetDetailModal = () => {
                 className="w-full px-3.5 py-3 rounded-xl border border-stone-200 text-sm bg-white focus:ring-2 focus:ring-rose-400 focus:outline-none"
               >
                 <option value="">Select a reason</option>
-                <option value="Fraud or scam">Fraud or scam</option>
-                <option value="Harassment or inappropriate contact">Harassment or inappropriate contact</option>
-                <option value="Spam or misleading information">Spam or misleading information</option>
-                <option value="Inaccurate pet information">Inaccurate pet information</option>
+                <option value="Misleading Information">Misleading Information</option>
+                <option value="Fake Pet Post">Fake Pet Post</option>
+                <option value="Duplicate Post">Duplicate Post</option>
+                <option value="Scam / Fraud">Scam / Fraud</option>
+                <option value="Inappropriate Content">Inappropriate Content</option>
+                <option value="Wrong Contact Information">Wrong Contact Information</option>
                 <option value="Other">Other</option>
               </select>
             </div>
@@ -562,6 +567,21 @@ const PetDetailModal = () => {
               <p className="text-[11px] text-stone-400 text-right mt-1">
                 {complaintDescription.length}/5000
               </p>
+            </div>
+
+            <div>
+              <label htmlFor="complaint-evidence" className="block text-xs font-bold text-stone-700 mb-1.5">
+                Evidence or screenshots (up to 5 images)
+              </label>
+              <input
+                id="complaint-evidence"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={(event) => setComplaintEvidence(Array.from(event.target.files || []).slice(0, 5))}
+                className="w-full text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:font-bold file:text-rose-700"
+              />
+              <p className="mt-1 text-[11px] text-stone-400">Each image must be 10 MB or smaller. Evidence is only visible to admins.</p>
             </div>
 
             <div className="flex justify-end gap-2 pt-1">

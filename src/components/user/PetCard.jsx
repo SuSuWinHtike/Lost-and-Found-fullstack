@@ -43,6 +43,7 @@ const PetCard = ({ pet, onSelect }) => {
 
         {/* Status Badge */}
         <div className="absolute top-3.5 left-3.5 z-10 flex items-center gap-1.5">
+          {pet.status === 'Pending' && <Badge type="Pending review" size="sm" />}
           <Badge type={pet.status === 'Reunited' ? 'Reunited' : pet.reportType} />
         </div>
 

@@ -160,12 +160,20 @@ class MessageController extends Controller
         $recipientId = $validated['recipient_id'];
         $petId = $validated['pet_report_id'] ?? null;
 
-        // Find existing conversation between these two users
+        // Keep discussions for different pet reports separate.
         $conversation = Conversation::where(function ($q) use ($userId, $recipientId) {
-            $q->where('user_one_id', $userId)->where('user_two_id', $recipientId);
-        })->orWhere(function ($q) use ($userId, $recipientId) {
-            $q->where('user_one_id', $recipientId)->where('user_two_id', $userId);
-        })->first();
+            $q->where(function ($pair) use ($userId, $recipientId) {
+                $pair->where('user_one_id', $userId)->where('user_two_id', $recipientId);
+            })->orWhere(function ($pair) use ($userId, $recipientId) {
+                $pair->where('user_one_id', $recipientId)->where('user_two_id', $userId);
+            });
+        })
+            ->when(
+                $petId,
+                fn ($q) => $q->where('pet_report_id', $petId),
+                fn ($q) => $q->whereNull('pet_report_id')
+            )
+            ->first();
 
         if (! $conversation) {
             $conversation = Conversation::create([
@@ -174,8 +182,6 @@ class MessageController extends Controller
                 'user_two_id' => $recipientId,
                 'last_message_at' => now(),
             ]);
-        } elseif ($petId && ! $conversation->pet_report_id) {
-            $conversation->update(['pet_report_id' => $petId]);
         }
 
         if (! empty($validated['initial_message'])) {
@@ -193,6 +199,32 @@ class MessageController extends Controller
             'status' => 'success',
             'conversation_id' => $conversation->id,
             'data' => $conversation->load(['petReport.images', 'userOne', 'userTwo']),
+        ]);
+    }
+
+    public function destroy(Request $request, int $conversationId): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        $conversation = Conversation::where('id', $conversationId)
+            ->where(function ($q) use ($userId) {
+                $q->where('user_one_id', $userId)
+                    ->orWhere('user_two_id', $userId);
+            })
+            ->first();
+
+        if (! $conversation) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Conversation not found or access denied.',
+            ], 403);
+        }
+
+        $conversation->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Discussion deleted.',
         ]);
     }
 }

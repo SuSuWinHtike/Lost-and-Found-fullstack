@@ -29,21 +29,6 @@ export const petReportService = {
     return response.data;
   },
 
-  async getAdminPetReports(type) {
-    const response = await api.get('/admin/pet-reports', { params: { type } });
-    return response.data;
-  },
-
-  async updateAdminPetReportStatus(id, status) {
-    const response = await api.patch(`/admin/pet-reports/${id}/status`, { status });
-    return response.data;
-  },
-
-  async deleteAdminPetReport(id) {
-    const response = await api.delete(`/admin/pet-reports/${id}`);
-    return response.data;
-  },
-
   async updateMyReport(id, data) {
     const isForm = data instanceof FormData;
     const response = isForm
@@ -61,6 +46,25 @@ export const petReportService = {
 
   async markAsReunited(id) {
     const response = await api.post(`/my-reports/${id}/reunited`);
+    return response.data;
+  },
+
+  // Admin moderation endpoints
+  async updateReportStatus(id, status, rejectionReason = '') {
+    const response = await api.put(`/admin/pet-reports/${id}/status`, {
+      status,
+      rejection_reason: rejectionReason,
+    });
+    return response.data;
+  },
+
+  async adminDeleteReport(id) {
+    const response = await api.delete(`/admin/pet-reports/${id}`);
+    return response.data;
+  },
+
+  async updateUserRole(id, role) {
+    const response = await api.put(`/admin/users/${id}/role`, { role });
     return response.data;
   },
 };

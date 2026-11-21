@@ -14,6 +14,7 @@ class UserManagementTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create();
+        $token = $user->createToken('test-session')->plainTextToken;
 
         $this->actingAs($admin)
             ->getJson('/api/users')
@@ -43,6 +44,15 @@ class UserManagementTest extends TestCase
             'state_region' => 'Yangon Region',
             'status' => 'suspended',
         ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $user->id,
+            'type' => 'status',
+            'title' => 'Account suspended',
+        ]);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
     }
 
     public function test_non_admin_users_cannot_manage_user_accounts(): void
@@ -63,5 +73,28 @@ class UserManagementTest extends TestCase
         $this->actingAs($user)
             ->postJson("/api/users/{$target->id}/toggle-status")
             ->assertForbidden();
+    }
+
+    public function test_admin_cannot_suspend_another_admin_or_their_own_account(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $anotherAdmin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->postJson("/api/users/{$anotherAdmin->id}/toggle-status")
+            ->assertUnprocessable();
+
+        $this->actingAs($admin)
+            ->postJson("/api/users/{$admin->id}/toggle-status")
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $admin->id,
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $anotherAdmin->id,
+            'status' => 'active',
+        ]);
     }
 }

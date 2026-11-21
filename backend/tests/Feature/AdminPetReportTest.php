@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CityTownship;
+use App\Models\Complaint;
 use App\Models\PetCategory;
 use App\Models\PetReport;
 use App\Models\StateRegion;
@@ -14,7 +15,7 @@ class AdminPetReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_new_reports_are_pending_and_only_approved_reports_are_public(): void
+    public function test_new_reports_are_pending_and_visible_only_to_their_owner_until_approved(): void
     {
         $reporter = User::factory()->create();
         $category = PetCategory::firstOrCreate(
@@ -52,6 +53,18 @@ class AdminPetReportTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $approvedReport->id)
             ->assertJsonPath('data.0.status', 'approved');
+
+        $this->actingAs($reporter)
+            ->getJson('/api/pet-reports')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $pendingReportId, 'status' => 'pending']);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson('/api/pet-reports')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $approvedReport->id);
 
         $this->getJson("/api/pet-reports/{$pendingReportId}")->assertNotFound();
         $this->getJson("/api/pet-reports/{$rejectedReport->id}")->assertNotFound();
@@ -101,15 +114,33 @@ class AdminPetReportTest extends TestCase
             ->assertOk();
         $this->assertDatabaseCount('notifications', 1);
 
+        $complaint = Complaint::create([
+            'user_id' => User::factory()->create()->id,
+            'reported_user_id' => $reporter->id,
+            'pet_report_id' => $rejectedReport->id,
+            'subject' => 'Spam or misleading information',
+            'description' => 'This listing has misleading details.',
+        ]);
+
         $this->actingAs($admin)
             ->deleteJson("/api/admin/pet-reports/{$rejectedReport->id}")
             ->assertOk();
 
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $reporter->id,
+            'type' => 'status',
+            'title' => 'Pet listing removed',
+        ]);
         $this->assertDatabaseHas('pet_reports', [
             'id' => $pendingReport->id,
             'status' => 'approved',
         ]);
         $this->assertSoftDeleted('pet_reports', ['id' => $rejectedReport->id]);
+        $this->assertDatabaseHas('complaints', [
+            'id' => $complaint->id,
+            'pet_report_id' => $rejectedReport->id,
+            'reported_user_id' => $reporter->id,
+        ]);
     }
 
     public function test_non_admin_users_cannot_access_admin_report_endpoints(): void

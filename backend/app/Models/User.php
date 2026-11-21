@@ -22,6 +22,7 @@ class User extends Authenticatable
         'state_region',
         'township',
         'avatar',
+        'suspended_until',
     ];
 
     protected $hidden = [
@@ -34,6 +35,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'suspended_until' => 'datetime',
         ];
     }
 
@@ -63,6 +65,16 @@ class User extends Authenticatable
     public function notifications(): HasMany
     {
         return $this->hasMany(Notification::class);
+    }
+
+    public function receivedComplaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'reported_user_id');
+    }
+
+    public function moderationActions(): HasMany
+    {
+        return $this->hasMany(AdminAction::class, 'target_user_id');
     }
 
     public function isAdmin(): bool

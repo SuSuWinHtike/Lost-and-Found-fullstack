@@ -1,10 +1,24 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { Menu, ShieldCheck, Bell, ExternalLink, Globe } from 'lucide-react';
+import { Menu, ShieldCheck, Bell, ExternalLink, Globe, Check } from 'lucide-react';
 
 const AdminTopbar = ({ onOpenMobileMenu }) => {
-  const { currentUser } = useApp();
+  const {
+    currentUser,
+    notifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    refreshNotifications,
+  } = useApp();
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const navigate = useNavigate();
+  const unreadCount = notifications.filter((notification) => !notification.read).length;
+
+  const toggleNotifications = () => {
+    if (!notificationsOpen) refreshNotifications();
+    setNotificationsOpen(!notificationsOpen);
+  };
 
   return (
     <header className="bg-white border-b border-amber-100 sticky top-0 z-20 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
@@ -35,6 +49,77 @@ const AdminTopbar = ({ onOpenMobileMenu }) => {
 
       {/* Right: Quick actions */}
       <div className="flex items-center gap-2.5">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={toggleNotifications}
+            className="relative rounded-xl border border-stone-200 p-2 text-stone-600 transition hover:bg-stone-50"
+            title="Notifications"
+            aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
+            aria-expanded={notificationsOpen}
+          >
+            <Bell className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          {notificationsOpen && (
+            <div className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-amber-100 bg-white p-4 shadow-xl sm:w-96">
+              <div className="mb-2 flex items-center justify-between border-b border-stone-100 pb-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-800">
+                  Notifications ({unreadCount} new)
+                </span>
+                <button
+                  type="button"
+                  onClick={markAllNotificationsRead}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-amber-600 hover:underline"
+                >
+                  <Check className="h-3 w-3" /> Mark all read
+                </button>
+              </div>
+
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {notifications.length > 0 ? notifications.slice(0, 5).map((notification) => (
+                  <button
+                    type="button"
+                    key={notification.id}
+                    onClick={() => {
+                      markNotificationRead(notification.id);
+                      setNotificationsOpen(false);
+                      navigate(notification.link || '/admin/complaints');
+                    }}
+                    className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
+                      notification.read
+                        ? 'border-transparent bg-white text-stone-600 hover:bg-stone-50'
+                        : 'border-amber-100 bg-amber-50/70 font-medium text-stone-900'
+                    }`}
+                  >
+                    <span className="mb-0.5 flex items-center justify-between gap-2">
+                      <span className="truncate font-bold text-stone-800">{notification.title}</span>
+                      <span className="shrink-0 text-[10px] text-stone-400">{notification.timestamp}</span>
+                    </span>
+                    <span className="line-clamp-2 block text-[11px] leading-relaxed text-stone-600">
+                      {notification.message}
+                    </span>
+                  </button>
+                )) : (
+                  <p className="py-6 text-center text-xs text-stone-500">No notifications yet.</p>
+                )}
+              </div>
+              <Link
+                to="/admin/complaints"
+                onClick={() => setNotificationsOpen(false)}
+                className="mt-3 flex items-center justify-center gap-1 border-t border-stone-100 pt-3 text-xs font-bold text-amber-700 hover:underline"
+              >
+                View complaint cases <ExternalLink className="h-3 w-3" />
+              </Link>
+            </div>
+          )}
+        </div>
+
         <Link
           to="/user/dashboard"
           className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 text-amber-900 bg-amber-50 hover:bg-amber-100 text-xs font-semibold transition"

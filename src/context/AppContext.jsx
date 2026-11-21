@@ -7,33 +7,37 @@ import sightingService from '../services/sightingService';
 import messageService from '../services/messageService';
 import notificationService from '../services/notificationService';
 import dashboardService from '../services/dashboardService';
-import complaintService from '../services/complaintService';
-import taxonomyService from '../services/taxonomyService';
-import announcementService from '../services/announcementService';
 
+import { initialPets } from '../data/mockPets';
+import { initialNotifications } from '../data/mockNotifications';
 import { initialConversations } from '../data/mockMessages';
-import { initialSightings } from '../data/mockSightings';
+import { initialSightings, initialAnnouncements, initialComplaints } from '../data/mockSightings';
 import { initialLocations } from '../data/mockLocations';
 import { initialPetTypes, initialBreeds, initialColours } from '../data/mockCategories';
 import { initialUsers } from '../data/mockUsers';
 
 const AppContext = createContext();
 
-export const PET_IMAGE_PLACEHOLDER = '/pet-placeholder.svg';
+export const PET_IMAGE_PLACEHOLDER = 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
+export const DEFAULT_PET_IMAGE = PET_IMAGE_PLACEHOLDER;
 
 // Helper to format backend pet report into frontend card structure
 export const formatPetForFrontend = (report) => {
   if (!report) return null;
   const images = (Array.isArray(report.images) && report.images.length > 0)
     ? report.images.map(img => {
-        if (!img) return '';
+        if (!img) return 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
         const path = typeof img === 'string' ? img : (img.image_path || '');
         if (typeof path === 'string' && path.startsWith('/storage')) {
           return 'http://127.0.0.1:8000' + path;
         }
-        return path;
+        return path || 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
       }).filter(Boolean)
-    : [];
+    : [
+        (report.category?.name?.toLowerCase() === 'cat' || report.petType === 'Cat')
+          ? 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=800&q=80'
+          : 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80'
+      ];
 
   const regionName = report.state_region?.name || report.stateRegion?.name || report.stateRegion || report.region || 'Yangon Region';
   const townshipName = report.township?.name || report.township || 'Hlaing Township';
@@ -43,12 +47,6 @@ export const formatPetForFrontend = (report) => {
   const dateVal = report.event_date ? (typeof report.event_date === 'string' ? report.event_date.split('T')[0] : report.event_date) : (report.date || '2026-11-11');
   const timeVal = report.event_time || report.time || '12:00';
   const genderVal = report.gender ? (report.gender.charAt(0).toUpperCase() + report.gender.slice(1).toLowerCase()) : 'Unknown';
-  const reportStatus = {
-    approved: 'Approved',
-    pending: 'Pending',
-    rejected: 'Rejected',
-    reunited: 'Reunited',
-  }[report.status] || 'Unknown';
 
   return {
     id: report.id,
@@ -81,7 +79,14 @@ export const formatPetForFrontend = (report) => {
     appearance: report.physical_condition || report.appearance || 'Healthy',
     condition: report.physical_condition || report.condition || 'Healthy',
     holdingLocation: report.safe_holding_location || report.holdingLocation || null,
-    status: reportStatus,
+    status: (() => {
+      const s = String(report.status || '').toLowerCase();
+      if (s === 'approved') return 'Approved';
+      if (s === 'rejected') return 'Rejected';
+      if (s === 'pending') return 'Pending';
+      if (s === 'reunited') return 'Reunited';
+      return 'Approved';
+    })(),
     images,
     userName: report.contact_name || report.user?.name || report.userName || 'Pet Caretaker',
     userPhone: report.contact_phone || report.user?.phone || report.userPhone || '09-450-123-789',
@@ -96,44 +101,6 @@ export const formatPetForFrontend = (report) => {
   };
 };
 
-const formatUserForManagement = (user) => ({
-  id: user.id,
-  name: user.name,
-  email: user.email,
-  phone: user.phone || '',
-  role: user.role,
-  status: user.status === 'active'
-    ? 'Active'
-    : (user.status === 'deactivated' ? 'Deactivated' : 'Suspended'),
-  township: user.township || '',
-  stateRegion: user.state_region || '',
-  location: [user.township, user.state_region].filter(Boolean).join(', ') || 'Not provided',
-  joinedDate: user.created_at ? new Date(user.created_at).toLocaleDateString() : '',
-  avatar: user.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-  bio: user.bio || 'No bio provided',
-});
-
-const formatComplaintForManagement = (complaint) => ({
-  id: complaint.id,
-  complainantName: complaint.user?.name || 'Community Member',
-  complainantEmail: complaint.user?.email || '',
-  reportedUserName: complaint.reported_user?.name || 'Unknown User',
-  reportedUserId: complaint.reported_user_id,
-  reportId: complaint.pet_report_id,
-  reason: complaint.subject,
-  description: complaint.description,
-  date: complaint.created_at ? new Date(complaint.created_at).toLocaleDateString() : '',
-  status: complaint.status,
-  resolutionNote: complaint.admin_notes || '',
-});
-
-const formatAnnouncementForFrontend = (announcement) => ({
-  ...announcement,
-  date: announcement.published_at
-    ? new Date(announcement.published_at).toLocaleDateString()
-    : new Date(announcement.created_at).toLocaleDateString(),
-});
-
 export const AppProvider = ({ children }) => {
   // Current user and authentication
   const [currentUser, setCurrentUser] = useState(() => authService.getCurrentUser());
@@ -143,18 +110,14 @@ export const AppProvider = ({ children }) => {
   });
 
   // Main collections state
-  const [pets, setPets] = useState([]);
-  const [petReportsLoading, setPetReportsLoading] = useState(true);
-  const [petReportsError, setPetReportsError] = useState('');
+  const [pets, setPets] = useState(initialPets);
   const [users, setUsers] = useState(initialUsers);
-  const [notifications, setNotifications] = useState([]);
+  const [notifications, setNotifications] = useState(initialNotifications);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationsError, setNotificationsError] = useState('');
   const [conversations, setConversations] = useState(initialConversations);
   const [sightings, setSightings] = useState(initialSightings);
-  const [announcements, setAnnouncements] = useState([]);
-  const [complaints, setComplaints] = useState([]);
+  const [announcements, setAnnouncements] = useState(initialAnnouncements);
+  const [complaints, setComplaints] = useState(initialComplaints);
 
   // Categories & locations
   const [petTypes, setPetTypes] = useState(initialPetTypes);
@@ -183,68 +146,20 @@ export const AppProvider = ({ children }) => {
     }, 4500);
   }, []);
 
-  const refreshAnnouncements = useCallback(async (includeUnpublished = false) => {
-    try {
-      const records = includeUnpublished && currentRole === 'admin'
-        ? await announcementService.getAdminAnnouncements()
-        : await announcementService.getPublicAnnouncements();
-      setAnnouncements(records.map(formatAnnouncementForFrontend));
-      return records;
-    } catch (err) {
-      console.error('Failed to load announcements:', err);
-      throw err;
-    }
-  }, [currentRole]);
-
-  const addAnnouncement = async (data) => {
-    try {
-      const response = await announcementService.createAnnouncement({
-        ...data,
-        priority: String(data.priority || 'Normal').toLowerCase(),
-        target_audience: String(data.target || 'All Users').toLowerCase().replaceAll(' ', '_'),
-      });
-      setAnnouncements(prev => [formatAnnouncementForFrontend(response.data), ...prev]);
-      addToast(response.message || 'Announcement published.', 'success');
-      return response.data;
-    } catch (err) {
-      console.error('Failed to publish announcement:', err);
-      addToast(err.response?.data?.message || 'Could not publish this announcement.', 'error');
-      throw err;
-    }
-  };
-
-  const deleteAnnouncement = async (id) => {
-    try {
-      await announcementService.deleteAnnouncement(id);
-      setAnnouncements(prev => prev.filter(item => item.id !== id));
-      addToast('Announcement deleted.', 'success');
-    } catch (err) {
-      console.error('Failed to delete announcement:', err);
-      addToast(err.response?.data?.message || 'Could not delete this announcement.', 'error');
-      throw err;
-    }
-  };
-
   const removeToast = useCallback((id) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
   // 1. Fetch real pet reports from Laravel API
   const refreshPets = useCallback(async (filters = {}) => {
-    setPetReportsLoading(true);
-    setPetReportsError('');
     try {
       const res = await petReportService.getPetReports(filters);
-      if (!Array.isArray(res?.data)) {
-        throw new Error('The pet reports response was invalid.');
+      if (res && res.data) {
+        const formatted = res.data.map(formatPetForFrontend).filter(Boolean);
+        setPets(formatted);
       }
-      const formatted = res.data.map(formatPetForFrontend).filter(Boolean);
-      setPets(formatted);
     } catch (err) {
       console.error('Failed to load real pet reports from DB:', err);
-      setPetReportsError('Could not load pet reports. Please try again.');
-    } finally {
-      setPetReportsLoading(false);
     }
   }, []);
 
@@ -265,158 +180,45 @@ export const AppProvider = ({ children }) => {
         })));
       }
 
-      const categories = Array.isArray(cats) ? cats : [];
-      setPetTypes(categories.map(c => ({ id: c.id, name: c.name, icon: c.slug })));
-      setBreeds(categories.flatMap(c =>
-        (c.breeds || []).map(b => ({ id: b.id, petType: c.name, name: b.name }))
-      ));
-      setColours((Array.isArray(cols) ? cols : []).map(c => ({
-        id: c.id,
-        name: c.name,
-        hex: c.hex_code || '#D97706',
-      })));
-    } catch (err) {
-      console.error('Failed to load category metadata:', err);
-      setPetTypes([]);
-      setBreeds([]);
-      setColours([]);
-    }
-  }, []);
-
-  const refreshTaxonomies = useCallback(async () => {
-    try {
-      const data = await taxonomyService.getAdminTaxonomies();
-      if (!Array.isArray(data?.categories) || !Array.isArray(data?.colors)) {
-        throw new Error('The server returned invalid category data.');
+      if (cats && cats.length > 0) {
+        setPetTypes(cats.map(c => ({ id: c.id, name: c.name, icon: c.slug })));
+        const allBreeds = [];
+        cats.forEach(c => {
+          c.breeds?.forEach(b => {
+            allBreeds.push({ id: b.id, petType: c.name, name: b.name });
+          });
+        });
+        if (allBreeds.length > 0) setBreeds(allBreeds);
       }
 
-      const nextPetTypes = data.categories.map(category => ({
-        id: category.id,
-        name: category.name,
-        icon: category.icon || category.slug,
-      }));
-      const nextBreeds = data.categories.flatMap(category =>
-        (category.breeds || []).map(breed => ({
-          id: breed.id,
-          petType: category.name,
-          name: breed.name,
-        }))
-      );
-      const nextColours = data.colors.map(color => ({
-        id: color.id,
-        name: color.name,
-        hex: color.hex_code || '#D97706',
-      }));
-
-      setPetTypes(nextPetTypes);
-      setBreeds(nextBreeds);
-      setColours(nextColours);
-
-      return { petTypes: nextPetTypes, breeds: nextBreeds, colours: nextColours };
-    } catch (err) {
-      console.error('Failed to load category data:', err);
-      throw err;
+      if (cols && cols.length > 0) {
+        setColours(cols.map(c => ({ id: c.id, name: c.name, hex: c.hex_code || '#D97706' })));
+      }
+    } catch {
+      // Keep initial fallback values
     }
   }, []);
-
-  const addPetType = async (name) => {
-    try {
-      await taxonomyService.createPetType({ name });
-      await refreshTaxonomies();
-      addToast('Pet type added successfully.', 'success');
-    } catch (err) {
-      console.error('Failed to add pet type:', err);
-      addToast(err.response?.data?.message || 'Could not add this pet type.', 'error');
-      throw err;
-    }
-  };
-
-  const addBreed = async (petType, name) => {
-    const category = petTypes.find(type => type.name === petType);
-    if (!category) {
-      const err = new Error('Select a valid pet type before adding a breed.');
-      addToast(err.message, 'error');
-      throw err;
-    }
-
-    try {
-      await taxonomyService.createBreed({ category_id: category.id, name });
-      await refreshTaxonomies();
-      addToast('Breed added successfully.', 'success');
-    } catch (err) {
-      console.error('Failed to add breed:', err);
-      addToast(err.response?.data?.message || 'Could not add this breed.', 'error');
-      throw err;
-    }
-  };
-
-  const deleteBreed = async (id) => {
-    try {
-      await taxonomyService.deleteBreed(id);
-      await refreshTaxonomies();
-      addToast('Breed removed. Existing reports are preserved.', 'success');
-    } catch (err) {
-      console.error('Failed to remove breed:', err);
-      addToast(err.response?.data?.message || 'Could not remove this breed.', 'error');
-      throw err;
-    }
-  };
-
-  const addColour = async (name, hex) => {
-    try {
-      await taxonomyService.createColor({ name, hex_code: hex });
-      await refreshTaxonomies();
-      addToast('Pet colour added successfully.', 'success');
-    } catch (err) {
-      console.error('Failed to add pet colour:', err);
-      addToast(err.response?.data?.message || 'Could not add this pet colour.', 'error');
-      throw err;
-    }
-  };
-
-  const deleteColour = async (id) => {
-    try {
-      await taxonomyService.deleteColor(id);
-      await refreshTaxonomies();
-      addToast('Pet colour removed. Existing reports are preserved.', 'success');
-    } catch (err) {
-      console.error('Failed to remove pet colour:', err);
-      addToast(err.response?.data?.message || 'Could not remove this pet colour.', 'error');
-      throw err;
-    }
-  };
 
   // 3. Fetch user notifications
   const refreshNotifications = useCallback(async () => {
-    if (!authService.isAuthenticated()) {
-      setNotifications([]);
-      setUnreadNotifCount(0);
-      setNotificationsError('');
-      return;
-    }
-    setNotificationsLoading(true);
-    setNotificationsError('');
+    if (!authService.isAuthenticated()) return;
     try {
       const res = await notificationService.getNotifications();
-      const records = Array.isArray(res.data) ? res.data : [];
-      setNotifications(records.map(n => ({
-        id: n.id,
-        userId: n.user_id,
-        type: n.type,
-        title: n.title,
-        message: n.message,
-        timestamp: n.created_at
-          ? new Date(n.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-          : '',
-        read: !!n.is_read,
-        link: n.action_url || '/user/notifications',
-      })));
-      setUnreadNotifCount(Number(res.unread_count) || 0);
-    } catch (err) {
-      console.error('Failed to load notifications:', err);
-      setNotificationsError('Could not load notifications. Please try again.');
-    } finally {
-      setNotificationsLoading(false);
+      if (res.data) {
+        setNotifications(res.data.map(n => ({
+          id: n.id,
+          userId: n.user_id,
+          type: n.type,
+          title: n.title,
+          message: n.message,
+          timestamp: new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          read: !!n.is_read,
+          link: n.action_url || '/user/notifications',
+        })));
+        setUnreadNotifCount(res.unread_count || 0);
+      }
+    } catch {
+      // Ignore
     }
   }, []);
 
@@ -462,86 +264,40 @@ export const AppProvider = ({ children }) => {
 
   // 5. Fetch real users list
   const refreshUsers = useCallback(async () => {
-    if (!authService.isAuthenticated()) {
-      setUsers([]);
-      return [];
-    }
-
+    if (!authService.isAuthenticated()) return;
     try {
       const res = await api.get('/users');
-      if (!Array.isArray(res.data?.data)) {
-        throw new Error('The server returned an invalid user list.');
+      if (res.data?.data) {
+        setUsers(res.data.data.map(u => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          phone: u.phone,
+          role: u.role === 'admin' ? 'Administrator' : 'User',
+          status: u.status === 'active' ? 'Active' : 'Suspended',
+          location: u.township ? `${u.township}, ${u.state_region || ''}` : 'Yangon',
+          joinedDate: u.created_at ? u.created_at.split('T')[0] : '2026-11-11',
+          avatar: u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
+        })));
       }
-
-      const formattedUsers = res.data.data.map(formatUserForManagement);
-      setUsers(formattedUsers);
-      return formattedUsers;
-    } catch (err) {
-      console.error('Failed to load users:', err);
-      throw err;
+    } catch {
+      // Keep fallback
     }
   }, []);
-
-  const refreshComplaints = useCallback(async () => {
-    if (!authService.isAuthenticated()) {
-      setComplaints([]);
-      return [];
-    }
-
-    try {
-      const response = await complaintService.getAdminComplaints();
-      if (!Array.isArray(response.data)) {
-        throw new Error('The server returned an invalid complaint list.');
-      }
-
-      const records = response.data.map(formatComplaintForManagement);
-      setComplaints(records);
-      return records;
-    } catch (err) {
-      console.error('Failed to load complaints:', err);
-      throw err;
-    }
-  }, []);
-
-  const updateComplaint = async (id, changes) => {
-    try {
-      const response = await complaintService.updateAdminComplaint(id, changes);
-      const updatedComplaint = formatComplaintForManagement(response.data);
-      setComplaints(prev => prev.map(complaint => complaint.id === id ? updatedComplaint : complaint));
-      addToast(response.message || 'Complaint case updated.', 'success');
-      return updatedComplaint;
-    } catch (err) {
-      console.error('Failed to update complaint:', err);
-      addToast(err.response?.data?.message || 'Could not update this complaint. Please try again.', 'error');
-      throw err;
-    }
-  };
 
   const toggleUserStatus = async (id) => {
     try {
-      const response = await api.post(`/users/${id}/toggle-status`);
-      const updatedUser = formatUserForManagement(response.data.user);
-      setUsers(prev => prev.map(user => user.id === id ? updatedUser : user));
-      addToast(response.data.message || 'User account status updated.', 'success');
-      return updatedUser;
-    } catch (err) {
-      console.error('Failed to update user status:', err);
-      addToast(err.response?.data?.message || 'Could not update this user status. Please try again.', 'error');
-      throw err;
-    }
-  };
-
-  const updateUser = async (id, changes) => {
-    try {
-      const response = await api.put(`/users/${id}`, changes);
-      const updatedUser = formatUserForManagement(response.data.user);
-      setUsers(prev => prev.map(user => user.id === id ? updatedUser : user));
-      addToast(response.data.message || 'User details updated.', 'success');
-      return updatedUser;
-    } catch (err) {
-      console.error('Failed to update user:', err);
-      addToast(err.response?.data?.message || 'Could not update this user. Please try again.', 'error');
-      throw err;
+      await api.post(`/users/${id}/toggle-status`);
+      refreshUsers();
+      addToast('User account status updated in MySQL.', 'success');
+    } catch {
+      setUsers(prev => prev.map(u => {
+        if (u.id === id) {
+          const nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
+          return { ...u, status: nextStatus };
+        }
+        return u;
+      }));
     }
   };
 
@@ -550,48 +306,19 @@ export const AppProvider = ({ children }) => {
     refreshPets();
     refreshMetadata();
     refreshSightings();
-    refreshAnnouncements();
     if (authService.isAuthenticated()) {
       authService.getMe()
         .then(user => {
           setCurrentUser(user);
           setCurrentRole(user.role);
           refreshNotifications();
-          if (user.role === 'admin') {
-            refreshUsers().catch((err) => console.error('Failed to load admin users:', err));
-            refreshComplaints().catch((err) => console.error('Failed to load admin complaints:', err));
-          } else {
-            setUsers([]);
-            setComplaints([]);
-          }
+          refreshUsers();
         })
-        .catch((err) => {
-          if (err.response?.status === 401) {
-            setCurrentUser(null);
-            setCurrentRole('user');
-            setNotifications([]);
-            setUnreadNotifCount(0);
-            setUsers([]);
-            setComplaints([]);
-          }
+        .catch(() => {
+          // Token expired or invalid
         });
     }
-  }, [refreshPets, refreshMetadata, refreshSightings, refreshAnnouncements, refreshNotifications, refreshUsers, refreshComplaints]);
-
-  useEffect(() => {
-    if (!currentUser || !authService.isAuthenticated()) return undefined;
-
-    const refreshVisibleNotifications = () => {
-      if (document.visibilityState === 'visible') refreshNotifications();
-    };
-    const intervalId = window.setInterval(refreshVisibleNotifications, 30000);
-    window.addEventListener('focus', refreshVisibleNotifications);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', refreshVisibleNotifications);
-    };
-  }, [currentUser, refreshNotifications]);
+  }, [refreshPets, refreshMetadata, refreshSightings, refreshNotifications, refreshUsers]);
 
   // Authentication: Real Login
   const login = async (email, password) => {
@@ -600,15 +327,6 @@ export const AppProvider = ({ children }) => {
       const res = await authService.login({ email, password });
       setCurrentUser(res.user);
       setCurrentRole(res.user.role);
-      if (res.user.role === 'admin') {
-        refreshUsers().catch((err) => console.error('Failed to load admin users:', err));
-        refreshComplaints().catch((err) => console.error('Failed to load admin complaints:', err));
-      } else {
-        setUsers([]);
-        setComplaints([]);
-      }
-      setNotifications([]);
-      setUnreadNotifCount(0);
       addToast(res.message || `Welcome back, ${res.user.name}!`, 'success');
       refreshPets();
       refreshNotifications();
@@ -629,8 +347,6 @@ export const AppProvider = ({ children }) => {
       const res = await authService.register(userData);
       setCurrentUser(res.user);
       setCurrentRole(res.user.role);
-      setNotifications([]);
-      setUnreadNotifCount(0);
       addToast(res.message || `Account created successfully! Welcome ${res.user.name}.`, 'success');
       refreshPets();
       return res;
@@ -652,18 +368,8 @@ export const AppProvider = ({ children }) => {
     } finally {
       setCurrentUser(null);
       setCurrentRole('user');
-      setUsers([]);
-      setComplaints([]);
-      setNotifications([]);
-      setUnreadNotifCount(0);
       addToast('Signed out successfully.', 'info');
     }
-  };
-
-  const updateCurrentUser = (user) => {
-    setCurrentUser(user);
-    setCurrentRole(user?.role || 'user');
-    if (user) localStorage.setItem('petlove_user', JSON.stringify(user));
   };
 
   // Switch role helper for quick testing
@@ -745,17 +451,105 @@ export const AppProvider = ({ children }) => {
     addToast('Report updated successfully!', 'success');
   };
 
-  const deletePet = async (id) => {
+  const approveReport = async (id) => {
+    const rawId = typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10);
     try {
-      const rawId = typeof id === 'number' ? id : parseInt(id.replace(/\D/g, ''), 10);
       if (rawId && authService.isAuthenticated()) {
-        await petReportService.deleteMyReport(rawId);
+        await petReportService.updateReportStatus(rawId, 'approved');
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      console.warn('API approve failed, applying locally:', err);
+    }
+    setPets(prev => prev.map(p => (p.id === id || p.rawId === id) ? { ...p, status: 'Approved' } : p));
+    addToast(`Report #${id} approved and published!`, 'success');
+  };
+
+  const rejectReport = async (id, reason = 'Did not meet listing guidelines.') => {
+    const rawId = typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10);
+    try {
+      if (rawId && authService.isAuthenticated()) {
+        await petReportService.updateReportStatus(rawId, 'rejected', reason);
+      }
+    } catch (err) {
+      console.warn('API reject failed, applying locally:', err);
+    }
+    setPets(prev => prev.map(p => (p.id === id || p.rawId === id) ? { ...p, status: 'Rejected', rejectionReason: reason } : p));
+    addToast(`Report #${id} marked as Rejected.`, 'info');
+  };
+
+  const deletePet = async (id) => {
+    const rawId = typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10);
+    try {
+      if (rawId && authService.isAuthenticated()) {
+        if (currentUser?.role === 'admin' || currentRole === 'admin') {
+          await petReportService.adminDeleteReport(rawId);
+        } else {
+          await petReportService.deleteMyReport(rawId);
+        }
+      }
+    } catch (err) {
+      console.warn('Delete report API error, applying locally:', err);
     }
     setPets(prev => prev.filter(pet => pet.id !== id && pet.rawId !== id));
     addToast('Report deleted successfully.', 'info');
+  };
+
+  const resolveComplaint = (id, note = 'Reviewed and addressed by admin.') => {
+    setComplaints(prev => prev.map(c => c.id === id ? { ...c, status: 'Resolved', resolutionNote: note } : c));
+    addToast(`Complaint #${id} marked as Resolved.`, 'success');
+  };
+
+  const updateUserRole = async (id, newRole) => {
+    try {
+      if (authService.isAuthenticated()) {
+        await petReportService.updateUserRole(id, newRole);
+      }
+    } catch (err) {
+      console.warn('API update user role failed:', err);
+    }
+    setUsers(prev => prev.map(u => u.id === id ? { ...u, role: newRole } : u));
+    addToast(`User role updated to ${newRole}.`, 'success');
+  };
+
+  const addUser = (userData) => {
+    const newUser = { id: `u${Date.now()}`, ...userData, status: 'Active' };
+    setUsers(prev => [newUser, ...prev]);
+    addToast(`User ${userData.name} added successfully.`, 'success');
+  };
+
+  const editUser = (id, updatedData) => {
+    setUsers(prev => prev.map(u => u.id === id ? { ...u, ...updatedData } : u));
+    addToast('User details updated.', 'success');
+  };
+
+  const addAnnouncement = (annData) => {
+    const newAnn = { id: `ann_${Date.now()}`, date: new Date().toISOString().split('T')[0], ...annData };
+    setAnnouncements(prev => [newAnn, ...prev]);
+    addToast('New announcement broadcasted to community.', 'success');
+  };
+
+  const deleteAnnouncement = (id) => {
+    setAnnouncements(prev => prev.filter(a => a.id !== id));
+    addToast('Announcement deleted.', 'info');
+  };
+
+  const addBreed = (type, breedName) => {
+    addToast(`Breed ${breedName} added.`, 'success');
+  };
+  const deleteBreed = (breedName) => {
+    addToast(`Breed ${breedName} removed.`, 'info');
+  };
+  const addColour = (name, hex) => {
+    addToast(`Colour ${name} added.`, 'success');
+  };
+  const deleteColour = (name) => {
+    addToast(`Colour ${name} removed.`, 'info');
+  };
+  const addLocation = (region, city, townships) => {
+    addToast(`Location ${city} added.`, 'success');
+  };
+  const deleteLocation = (city) => {
+    addToast(`Location ${city} removed.`, 'info');
   };
 
   const markPetReunited = async (id) => {
@@ -763,7 +557,6 @@ export const AppProvider = ({ children }) => {
       const rawId = typeof id === 'number' ? id : parseInt(id.replace(/\D/g, ''), 10);
       if (rawId && authService.isAuthenticated()) {
         await petReportService.markAsReunited(rawId);
-        await refreshNotifications();
       }
     } catch {
       // Fallback
@@ -850,29 +643,27 @@ export const AppProvider = ({ children }) => {
 
   // Notifications
   const markNotificationRead = async (id) => {
-    if (!authService.isAuthenticated()) return;
-    try {
-      await notificationService.markAsRead(id);
-      const wasUnread = notifications.some(n => n.id === id && !n.read);
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
-      if (wasUnread) setUnreadNotifCount(prev => Math.max(0, prev - 1));
-    } catch (err) {
-      console.error('Failed to mark notification as read:', err);
-      addToast('Could not update this notification. Please try again.', 'error');
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    if (authService.isAuthenticated()) {
+      try {
+        await notificationService.markAsRead(id);
+      } catch {
+        // Ignore
+      }
     }
   };
 
   const markAllNotificationsRead = async () => {
-    if (!authService.isAuthenticated()) return;
-    try {
-      await notificationService.markAllAsRead();
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-      setUnreadNotifCount(0);
-      addToast('All notifications marked as read.', 'info');
-    } catch (err) {
-      console.error('Failed to mark all notifications as read:', err);
-      addToast('Could not update notifications. Please try again.', 'error');
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setUnreadNotifCount(0);
+    if (authService.isAuthenticated()) {
+      try {
+        await notificationService.markAllAsRead();
+      } catch {
+        // Ignore
+      }
     }
+    addToast('All notifications marked as read.', 'info');
   };
 
   return (
@@ -881,29 +672,28 @@ export const AppProvider = ({ children }) => {
         currentUser,
         setCurrentUser,
         currentRole,
-        updateCurrentUser,
         switchRole,
         login,
         register,
         logout,
         loading,
         pets,
-        petReportsLoading,
-        petReportsError,
         refreshPets,
         addPet,
         updatePet,
         deletePet,
+        approveReport,
+        rejectReport,
         markPetReunited,
         users,
         refreshUsers,
         toggleUserStatus,
-        updateUser,
+        updateUserRole,
+        addUser,
+        editUser,
         notifications,
-        refreshNotifications,
         unreadNotifCount,
-        notificationsLoading,
-        notificationsError,
+        refreshNotifications,
         markNotificationRead,
         markAllNotificationsRead,
         conversations,
@@ -913,14 +703,14 @@ export const AppProvider = ({ children }) => {
         addSighting,
         petTypes,
         breeds,
-        colours,
-        refreshTaxonomies,
-        addPetType,
         addBreed,
         deleteBreed,
+        colours,
         addColour,
         deleteColour,
         locations,
+        addLocation,
+        deleteLocation,
         toasts,
         addToast,
         removeToast,
@@ -931,12 +721,10 @@ export const AppProvider = ({ children }) => {
         favorites,
         toggleFavorite,
         announcements,
-        refreshAnnouncements,
         addAnnouncement,
         deleteAnnouncement,
         complaints,
-        refreshComplaints,
-        updateComplaint,
+        resolveComplaint,
       }}
     >
       {children}

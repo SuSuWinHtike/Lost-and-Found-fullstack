@@ -58,11 +58,9 @@ const Navbar = () => {
     navigate('/login');
   };
 
-  // When logged in, show direct access to the user's reports.
   const loggedInLinks = [
     { name: 'Home', path: '/', icon: Home },
     { name: 'Pet Reports', path: '/user/pet-reports', icon: Search },
-    { name: 'My Reports', path: '/user/my-reports', icon: FileText },
     { name: 'Possible Matches', path: '/user/matches', icon: GitCompare, badge: 2 },
     { name: 'Messages', path: '/user/messages', icon: MessageSquare, badge: unreadMessages },
   ];
@@ -71,7 +69,6 @@ const Navbar = () => {
   const guestLinks = [
     { name: 'Home', path: '/', icon: Home },
     { name: 'Pet Reports', path: '/user/pet-reports', icon: Search },
-    { name: 'My Reports', path: '/user/my-reports', icon: FileText },
     { name: 'How It Works', path: '/#how-it-works', isAnchor: true },
   ];
 

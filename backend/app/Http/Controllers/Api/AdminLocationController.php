@@ -45,6 +45,27 @@ class AdminLocationController extends Controller
         ], 201);
     }
 
+    public function updateRegion(Request $request, int $id): JsonResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            return $this->adminAccessDenied();
+        }
+
+        $region = StateRegion::findOrFail($id);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255', Rule::unique('states_regions', 'name')->ignore($region->id)],
+            'code' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $region->update($validated);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Region updated.',
+            'data' => $region->load('townships'),
+        ]);
+    }
+
     public function destroyRegion(Request $request, int $id): JsonResponse
     {
         if (! $request->user()->isAdmin()) {
@@ -92,6 +113,33 @@ class AdminLocationController extends Controller
             'message' => 'Township added.',
             'data' => $township,
         ], 201);
+    }
+
+    public function updateTownship(Request $request, int $id): JsonResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            return $this->adminAccessDenied();
+        }
+
+        $township = CityTownship::findOrFail($id);
+        $validated = $request->validate([
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('cities_townships', 'name')
+                    ->where(fn ($query) => $query->where('state_region_id', $township->state_region_id))
+                    ->ignore($township->id),
+            ],
+        ]);
+
+        $township->update($validated);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Township updated.',
+            'data' => $township,
+        ]);
     }
 
     public function destroyTownship(Request $request, int $id): JsonResponse

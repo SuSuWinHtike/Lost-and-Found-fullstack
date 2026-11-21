@@ -26,6 +26,11 @@ export const locationService = {
     return response.data;
   },
 
+  async updateRegion(id, data) {
+    const response = await api.put(`/admin/locations/regions/${id}`, data);
+    return response.data;
+  },
+
   async deleteRegion(id) {
     const response = await api.delete(`/admin/locations/regions/${id}`);
     return response.data;
@@ -33,6 +38,11 @@ export const locationService = {
 
   async createTownship(data) {
     const response = await api.post('/admin/locations/townships', data);
+    return response.data;
+  },
+
+  async updateTownship(id, data) {
+    const response = await api.put(`/admin/locations/townships/${id}`, data);
     return response.data;
   },
 

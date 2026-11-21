@@ -175,6 +175,19 @@ class UserProfileController extends Controller
         ]);
     }
 
+    public function communityUsers(Request $request): JsonResponse
+    {
+        $users = User::whereKeyNot($request->user()->id)
+            ->where('status', 'active')
+            ->latest()
+            ->get(['id', 'name', 'email', 'phone', 'role', 'avatar']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $users,
+        ]);
+    }
+
     public function updateUser(Request $request, int $id): JsonResponse
     {
         if (! $request->user()->isAdmin()) {
@@ -205,8 +218,32 @@ class UserProfileController extends Controller
         }
 
         $targetUser = User::findOrFail($id);
+        if ($targetUser->isAdmin() || (int) $targetUser->id === (int) $request->user()->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Administrator and current accounts cannot be suspended here.',
+            ], 422);
+        }
+
         $targetUser->status = ($targetUser->status === 'active') ? 'suspended' : 'active';
+        $targetUser->suspended_until = null;
         $targetUser->save();
+
+        if ($targetUser->status === 'suspended') {
+            $targetUser->tokens()->delete();
+        }
+
+        Notification::create([
+            'user_id' => $targetUser->id,
+            'type' => 'status',
+            'title' => $targetUser->status === 'suspended' ? 'Account suspended' : 'Account reactivated',
+            'message' => $targetUser->status === 'suspended'
+                ? 'Your account has been suspended by an administrator. Please contact support if you believe this is a mistake.'
+                : 'Your account has been reactivated. You can sign in and use the platform again.',
+            'action_url' => '/user/notifications',
+            'data' => ['status' => $targetUser->status],
+            'is_read' => false,
+        ]);
 
         return response()->json([
             'status' => 'success',

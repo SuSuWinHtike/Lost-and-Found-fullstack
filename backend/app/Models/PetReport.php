@@ -40,11 +40,13 @@ class PetReport extends Model
         'status',
         'rejection_reason',
         'is_featured',
+        'is_hidden',
     ];
 
     protected $casts = [
         'event_date' => 'date',
         'is_featured' => 'boolean',
+        'is_hidden' => 'boolean',
     ];
 
     public function user(): BelongsTo
@@ -95,5 +97,10 @@ class PetReport extends Model
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class, 'pet_report_id');
+    }
+
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'pet_report_id');
     }
 }

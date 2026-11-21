@@ -90,7 +90,18 @@ class AdminPetReportController extends Controller
             return $this->adminAccessDenied();
         }
 
-        PetReport::findOrFail($id)->delete();
+        $report = PetReport::findOrFail($id);
+        $report->delete();
+
+        Notification::create([
+            'user_id' => $report->user_id,
+            'type' => 'status',
+            'title' => 'Pet listing removed',
+            'message' => "Your listing for {$report->pet_name} was removed by an administrator after review. Please contact support if you need help.",
+            'action_url' => '/user/my-reports',
+            'data' => ['report_id' => $report->id, 'status' => 'removed'],
+            'is_read' => false,
+        ]);
 
         return response()->json([
             'status' => 'success',

@@ -6,13 +6,23 @@ export const complaintService = {
     return response.data;
   },
 
-  async getAdminComplaints() {
-    const response = await api.get('/admin/complaints');
+  async getAdminComplaints(params = {}) {
+    const response = await api.get('/admin/complaints', { params });
     return response.data;
   },
 
   async updateAdminComplaint(id, data) {
     const response = await api.patch(`/admin/complaints/${id}`, data);
+    return response.data;
+  },
+
+  async performAdminAction(id, data) {
+    const response = await api.post(`/admin/complaints/${id}/actions`, data);
+    return response.data;
+  },
+
+  async downloadEvidence(id) {
+    const response = await api.get(`/admin/complaint-evidence/${id}`, { responseType: 'blob' });
     return response.data;
   },
 };

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import {
@@ -70,6 +70,27 @@ const CreateReportPage = () => {
     const c = availableCities.find(c => c.cityName === city);
     return c ? c.townships : (availableCities[0]?.townships || []);
   }, [city, availableCities]);
+
+  useEffect(() => {
+    if (!locations.length) {
+      setRegion('');
+      setCity('');
+      setTownship('');
+      return;
+    }
+
+    const selectedRegion = locations.find(location => location.region === region) || locations[0];
+    const cityOptions = selectedRegion.cities || [];
+    const townshipOptions = cityOptions.flatMap(location => location.townships || []);
+
+    if (selectedRegion.region !== region) setRegion(selectedRegion.region);
+    if (!cityOptions.some(location => location.cityName === city)) {
+      setCity(cityOptions[0]?.cityName || '');
+    }
+    if (!townshipOptions.includes(township)) {
+      setTownship(townshipOptions[0] || '');
+    }
+  }, [locations, region, city, township]);
 
   // Breeds filtered by selected pet type
   const availableBreeds = useMemo(() => {

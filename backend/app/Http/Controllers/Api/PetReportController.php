@@ -4,11 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Favorite;
-use App\Models\Notification;
 use App\Models\PetImage;
 use App\Models\PetReport;
-use App\Models\PlatformSetting;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,8 +16,18 @@ class PetReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         $userId = auth('sanctum')->id();
-        $query = PetReport::with(['user', 'category', 'breed', 'color', 'stateRegion', 'township', 'images'])
-            ->whereIn('status', ['approved', 'reunited']);
+        $query = PetReport::with(['user', 'category', 'breed', 'color', 'stateRegion', 'township', 'images']);
+
+        $authenticatedUser = auth('sanctum')->user();
+        if (! $authenticatedUser?->isAdmin()) {
+            $query->where('is_hidden', false);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        } else {
+            $query->whereIn('status', ['approved', 'reunited', 'pending', 'rejected']);
+        }
 
         // Type filter: lost, found, or all
         if ($request->filled('type') && in_array($request->type, ['lost', 'found'])) {
@@ -172,12 +179,8 @@ class PetReportController extends Controller
             ], 404);
         }
 
-        $viewer = $request->user();
-        $isPublic = in_array($report->status, ['approved', 'reunited'], true);
-        $isOwner = $viewer && (int) $viewer->id === (int) $report->user_id;
-        $isAdmin = $viewer && $viewer->isAdmin();
-
-        if (! $isPublic && ! $isOwner && ! $isAdmin) {
+        $authenticatedUser = $request->user('sanctum');
+        if ($report->is_hidden && ! $authenticatedUser?->isAdmin()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Pet report not found.',
@@ -307,7 +310,7 @@ class PetReportController extends Controller
                 'safe_holding_location' => $validated['safe_holding_location'] ?? null,
                 'contact_name' => $validated['contact_name'],
                 'contact_phone' => $validated['contact_phone'],
-                'status' => 'pending',
+                'status' => 'approved', // Auto-approved so it is immediately visible in Pet Reports
                 'is_featured' => false,
             ]);
 
@@ -333,24 +336,6 @@ class PetReportController extends Controller
                     'image_path' => $placeholder,
                     'is_primary' => true,
                 ]);
-            }
-
-            if (PlatformSetting::current()->notify_admins_on_new_reports) {
-                User::query()
-                    ->where('role', 'admin')
-                    ->where('status', 'active')
-                    ->pluck('id')
-                    ->each(function (int $adminId) use ($report) {
-                        Notification::create([
-                            'user_id' => $adminId,
-                            'type' => 'report',
-                            'title' => 'New pet report needs review',
-                            'message' => "A new {$report->type} pet report is waiting for moderation.",
-                            'action_url' => $report->type === 'lost' ? '/admin/lost-reports' : '/admin/found-reports',
-                            'data' => ['report_id' => $report->id, 'status' => $report->status],
-                            'is_read' => false,
-                        ]);
-                    });
             }
 
             return response()->json([

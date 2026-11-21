@@ -19,7 +19,8 @@ import {
   PlusCircle,
   RefreshCw,
   Sparkles,
-  X
+  X,
+  Trash2
 } from 'lucide-react';
 
 const MessagesPage = () => {
@@ -42,6 +43,8 @@ const MessagesPage = () => {
   const [recipientSelect, setRecipientSelect] = useState('');
   const [newChatPetSelect, setNewChatPetSelect] = useState('');
   const [newChatMessage, setNewChatMessage] = useState('');
+  const [communityUsers, setCommunityUsers] = useState([]);
+  const [loadingCommunityUsers, setLoadingCommunityUsers] = useState(false);
 
   const messagesEndRef = useRef(null);
 
@@ -107,6 +110,26 @@ const MessagesPage = () => {
   useEffect(() => {
     loadConversations();
   }, [convIdParam]);
+
+  useEffect(() => {
+    if (!newChatModalOpen) return;
+
+    let active = true;
+    setLoadingCommunityUsers(true);
+    messageService.getCommunityUsers()
+      .then(users => {
+        if (active) setCommunityUsers(Array.isArray(users) ? users : []);
+      })
+      .catch(err => {
+        console.error('Failed to load community users:', err);
+        if (active) setCommunityUsers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingCommunityUsers(false);
+      });
+
+    return () => { active = false; };
+  }, [newChatModalOpen]);
 
   // 2. Handle deep-link: /user/messages?ownerId=...&petId=...
   useEffect(() => {
@@ -232,6 +255,24 @@ const MessagesPage = () => {
     } catch (err) {
       console.error('Error starting new chat:', err);
       if (addToast) addToast('Could not start conversation. Please try again.', 'error');
+    }
+  };
+
+  const handleDeleteConversation = async () => {
+    if (!activeConv) return;
+    if (!window.confirm(`Delete your discussion with ${activeConv.participantName}? This cannot be undone.`)) return;
+
+    try {
+      await messageService.deleteConversation(activeConv.id);
+      const remaining = (dbConversations || []).filter(c => c.id !== activeConv.id);
+      setDbConversations(remaining);
+      setActiveConvId(remaining.length > 0 ? remaining[0].id : null);
+      setSearchParams({});
+      setActiveMessages([]);
+      if (addToast) addToast('Discussion deleted.', 'success');
+    } catch (err) {
+      console.error('Error deleting conversation:', err);
+      if (addToast) addToast('Could not delete discussion. Please try again.', 'error');
     }
   };
 
@@ -380,15 +421,26 @@ const MessagesPage = () => {
                 </div>
               </div>
 
-              {activeConv.participantPhone && (
-                <a
-                  href={`tel:${activeConv.participantPhone}`}
-                  className="px-3.5 py-1.5 rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 text-xs font-bold transition flex items-center gap-1.5"
+              <div className="flex items-center gap-2">
+                {activeConv.participantPhone && (
+                  <a
+                    href={`tel:${activeConv.participantPhone}`}
+                    className="px-3.5 py-1.5 rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Call {activeConv.participantPhone}</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteConversation}
+                  className="p-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                  title="Delete discussion"
+                  aria-label="Delete discussion"
                 >
-                  <Phone className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Call {activeConv.participantPhone}</span>
-                </a>
-              )}
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Pinned Pet Reference Card */}
@@ -549,12 +601,22 @@ const MessagesPage = () => {
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs font-medium"
                 >
-                  <option value="">-- Choose a Community Member --</option>
-                  <option value="1">Kyaw Zin Htet (Lost Pet Owner - Milo)</option>
-                  <option value="2">Ma Sandar (Finder / Caretaker - Rescued Pup)</option>
-                  <option value="3">Ko Aung Naing (Lost Pet Owner - Bella)</option>
-                  <option value="4">Dr. Lin Myat (Vet & Responder)</option>
+                  <option value="">
+                    {loadingCommunityUsers
+                      ? 'Loading community members...'
+                      : '-- Choose a Community Member --'}
+                  </option>
+                  {communityUsers.map(user => (
+                    <option key={user.id} value={user.id}>
+                      {user.name}{user.role ? ` (${user.role})` : ''}
+                    </option>
+                  ))}
                 </select>
+                {!loadingCommunityUsers && communityUsers.length === 0 && (
+                  <p className="mt-1.5 text-[11px] text-stone-500">
+                    No other active community members are available.
+                  </p>
+                )}
               </div>
 
               <div>

@@ -22,6 +22,11 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (StateRegion::where('name', 'Yangon Region')->exists()) {
+            $this->call(DemoAccountAndPhotosSeeder::class);
+            return;
+        }
+
         // 1. States & Regions
         $regions = [
             'Yangon Region' => ['Hlaing Township', 'Kamayut Township', 'Bahan Township', 'Mayangone Township', 'Sanchaung Township', 'Dagon Township', 'Yankin Township', 'Insein Township', 'Tamwe Township', 'South Okkalapa', 'North Okkalapa', 'Kyauktada Township'],
@@ -79,10 +84,22 @@ class DatabaseSeeder extends Seeder
         }
 
         // 4. Colors
-        $colorNames = ['Golden / Cream', 'Black & Tan', 'White & Grey', 'Orange & White', 'Cream', 'White', 'Black', 'Brown', 'Grey', 'Tricolor', 'Ginger / Red'];
+        $colorNames = [
+            'Golden / Cream' => '#E5A93C',
+            'Black & Tan' => '#30251F',
+            'White & Grey' => '#9CA3AF',
+            'Orange & White' => '#F97316',
+            'Cream' => '#FFFDD0',
+            'White' => '#FFFFFF',
+            'Black' => '#1C1917',
+            'Brown' => '#78350F',
+            'Grey' => '#94A3B8',
+            'Tricolor' => '#B45309',
+            'Ginger / Red' => '#DC5A23',
+        ];
         $colorModels = [];
-        foreach ($colorNames as $c) {
-            $colorModels[$c] = Color::create(['name' => $c]);
+        foreach ($colorNames as $name => $hexCode) {
+            $colorModels[$name] = Color::create(['name' => $name, 'hex_code' => $hexCode]);
         }
 
         // 5. Users
@@ -246,5 +263,6 @@ class DatabaseSeeder extends Seeder
             'status' => 'suggested',
         ]);
 
+        $this->call(DemoAccountAndPhotosSeeder::class);
     }
 }

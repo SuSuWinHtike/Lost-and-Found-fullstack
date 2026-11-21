@@ -332,9 +332,11 @@ flowchart TD
    - Flag suspicious or duplicate listings.
 
 5. **Complaint & Dispute Management (`/admin/complaints`):**
-   - List of reported listings, fraudulent reward claims, or inappropriate messages.
-   - Status pipeline: Open, In Review, Resolved, Dismissed.
-   - Resolution modal with action to take down listing or warn user.
+   - Searchable, filterable, paginated report inbox with category/status statistics and newest/oldest sorting.
+   - Status pipeline: Pending, Under Review, Need More Information, Resolved, Rejected.
+   - Investigation view includes reporter/reported-user details, original post, report/evidence history, internal notes, and additional-information requests.
+   - Confirmed admin actions include dismiss, warn, hide/restore/remove post, temporary suspension, and permanent ban; every action is recorded and relevant users are notified.
+   - Reports never automatically remove posts; hidden or removed post actions occur only after administrator review.
 
 6. **Category & Taxonomy Management (`/admin/categories`):**
    - Add, edit, and delete Pet Types (Dogs, Cats, Birds, Other).

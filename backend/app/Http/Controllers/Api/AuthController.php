@@ -48,6 +48,10 @@ class AuthController extends Controller
             ], 401);
         }
 
+        if ($user->status === 'suspended' && $user->suspended_until && $user->suspended_until->isPast()) {
+            $user->update(['status' => 'active', 'suspended_until' => null]);
+        }
+
         if ($user->status !== 'active') {
             return response()->json([
                 'status' => 'error',

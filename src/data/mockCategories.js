@@ -35,3 +35,26 @@ export const initialColours = [
   { id: 'c8', name: 'Calico / Tortoiseshell', hex: '#D97706' },
   { id: 'c9', name: 'Cream / Beige', hex: '#FDE68A' }
 ];
+
+const colorHexByName = new Map([
+  ['black', '#1C1917'],
+  ['black & tan', '#30251F'],
+  ['blue', '#3B82F6'],
+  ['brown', '#78350F'],
+  ['brown / chocolate', '#78350F'],
+  ['cream', '#FFFDD0'],
+  ['cream / beige', '#FDE68A'],
+  ['ginger / red', '#DC5A23'],
+  ['golden / cream', '#E5A93C'],
+  ['grey', '#94A3B8'],
+  ['grey / silver', '#94A3B8'],
+  ['orange & white', '#F97316'],
+  ['orange / ginger', '#F97316'],
+  ['tricolor', '#B45309'],
+  ['tricolor (white/black/brown)', '#B45309'],
+  ['white', '#FFFFFF'],
+  ['white & grey', '#9CA3AF'],
+]);
+
+export const getColorHex = (name) =>
+  colorHexByName.get(String(name || '').trim().toLowerCase()) || '#94A3B8';

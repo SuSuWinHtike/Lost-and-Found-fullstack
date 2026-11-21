@@ -26,6 +26,16 @@ export const messageService = {
     });
     return response.data;
   },
+
+  async deleteConversation(conversationId) {
+    const response = await api.delete(`/conversations/${conversationId}`);
+    return response.data;
+  },
+
+  async getCommunityUsers() {
+    const response = await api.get('/community/users');
+    return response.data.data;
+  },
 };
 
 export default messageService;

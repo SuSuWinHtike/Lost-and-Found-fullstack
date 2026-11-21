@@ -70,6 +70,28 @@ class AdminPlatformManagementTest extends TestCase
             'status' => 'pending',
         ]);
 
+        $duplicateRegion = StateRegion::create(['name' => 'Existing Region']);
+        CityTownship::create([
+            'state_region_id' => $regionId,
+            'name' => 'Existing Township',
+        ]);
+        $this->putJson("/api/admin/locations/regions/{$regionId}", ['name' => $duplicateRegion->name])
+            ->assertUnprocessable();
+        $this->putJson("/api/admin/locations/townships/{$townshipId}", ['name' => 'Existing Township'])
+            ->assertUnprocessable();
+
+        $this->putJson("/api/admin/locations/regions/{$regionId}", ['name' => 'Updated Test Region'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Updated Test Region');
+        $this->putJson("/api/admin/locations/townships/{$townshipId}", ['name' => 'Updated Test Township'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Updated Test Township');
+        $this->assertDatabaseHas('pet_reports', [
+            'id' => $report->id,
+            'state_region_id' => $regionId,
+            'township_id' => $townshipId,
+        ]);
+
         $this->deleteJson("/api/admin/locations/townships/{$townshipId}")
             ->assertUnprocessable();
         $this->deleteJson("/api/admin/locations/regions/{$regionId}")
