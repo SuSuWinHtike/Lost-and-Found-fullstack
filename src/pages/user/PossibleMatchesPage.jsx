@@ -29,6 +29,7 @@ const PossibleMatchesPage = () => {
   const [apiMatches, setApiMatches] = useState(null);
   const [matchMeta, setMatchMeta] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [matchError, setMatchError] = useState('');
 
   // User's own lost and found pets from AppContext state
   const myLostPets = useMemo(() => {
@@ -65,24 +66,34 @@ const PossibleMatchesPage = () => {
           setApiMatches([]);
         }
       })
-      .catch(() => {
+      .catch(error => {
+        console.error('Failed to load possible matches:', error);
         setApiMatches([]);
+        setMatchError(error.response?.data?.message || 'Possible matches could not be loaded. Please try again.');
       })
       .finally(() => setLoading(false));
   }, []);
 
   const hasLostReports = (myLostPets.length > 0) || (matchMeta?.has_user_lost_reports === true);
-  const hasFoundReportsOnly = !hasLostReports && ((myFoundPets.length > 0) || (matchMeta?.has_user_found_reports === true));
+  const hasFoundReports = (myFoundPets.length > 0) || (matchMeta?.has_user_found_reports === true);
+  const hasFoundReportsOnly = !hasLostReports && hasFoundReports;
   const hasNoReports = !hasLostReports && !hasFoundReportsOnly;
 
   const matchPairs = apiMatches || [];
   const activePair = matchPairs[selectedPairIndex] || matchPairs[0];
+  const isActiveLostOwner = activePair
+    && String(activePair.lostPet?.owner?.id || activePair.lostPet?.userId) === String(currentUser?.id);
+  const isActiveFoundOwner = activePair
+    && String(activePair.foundPet?.owner?.id || activePair.foundPet?.userId) === String(currentUser?.id);
 
   const handleContactFinder = (pair) => {
-    const finderId = pair.foundPet?.owner?.id || pair.foundPet?.userId;
-    const petId = pair.foundPet?.id;
-    if (finderId && finderId !== currentUser?.id) {
-      navigate(`/user/messages?ownerId=${finderId}&petId=${petId}`);
+    const isFoundOwner = String(pair.foundPet?.owner?.id || pair.foundPet?.userId) === String(currentUser?.id);
+    const contactId = isFoundOwner
+      ? (pair.lostPet?.owner?.id || pair.lostPet?.userId)
+      : (pair.foundPet?.owner?.id || pair.foundPet?.userId);
+    const petId = isFoundOwner ? pair.lostPet?.id : pair.foundPet?.id;
+    if (contactId && String(contactId) !== String(currentUser?.id)) {
+      navigate(`/user/messages?ownerId=${contactId}&petId=${petId}`);
     } else {
       navigate('/user/messages');
     }
@@ -101,12 +112,18 @@ const PossibleMatchesPage = () => {
           Possible Pet Matches
         </h1>
         <p className="text-xs sm:text-sm text-stone-500 mt-1">
-          Automated comparison linking your missing pet reports with recently discovered found animals in your vicinity.
+          Automatically compares your lost reports with community found reports and your found reports with community lost reports.
         </p>
       </div>
 
+      {matchError && (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {matchError}
+        </div>
+      )}
+
       {/* CASE 1: User has Lost Listings AND matches were found */}
-      {hasLostReports && matchPairs.length > 0 && activePair && (
+      {(hasLostReports || hasFoundReportsOnly) && matchPairs.length > 0 && activePair && (
         <>
           {/* Match Selector Tabs */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -182,7 +199,7 @@ const PossibleMatchesPage = () => {
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  Contact Finder
+                  {isActiveFoundOwner ? 'Contact Lost Owner' : 'Contact Finder'}
                 </button>
               </div>
             </div>
@@ -193,7 +210,7 @@ const PossibleMatchesPage = () => {
               {/* Column 1: Lost Pet */}
               <div className="p-5 rounded-2xl bg-rose-50/50 border border-rose-200/80 space-y-4">
                 <div className="flex items-center justify-between">
-                  <Badge type="lost" text="Your Lost Pet" />
+                  <Badge type="lost" text={isActiveLostOwner ? 'Your Lost Pet' : 'Potential Owner Report'} />
                   <span className="text-xs font-bold text-stone-500">ID: #{activePair.lostPet?.id}</span>
                 </div>
 
@@ -249,7 +266,7 @@ const PossibleMatchesPage = () => {
               {/* Column 2: Found Pet */}
               <div className="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-4">
                 <div className="flex items-center justify-between">
-                  <Badge type="found" text="Found Pet Candidate" />
+                  <Badge type="found" text={isActiveFoundOwner ? 'Your Found Pet' : 'Found Pet Candidate'} />
                   <span className="text-xs font-bold text-stone-500">ID: #{activePair.foundPet?.id}</span>
                 </div>
 
@@ -306,7 +323,7 @@ const PossibleMatchesPage = () => {
                     className="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
-                    Chat Finder
+                    {isActiveFoundOwner ? 'Contact Lost Owner' : 'Chat Finder'}
                   </button>
                 </div>
               </div>
@@ -318,17 +335,19 @@ const PossibleMatchesPage = () => {
       )}
 
       {/* CASE 2: User has Lost Listings, but no matching Found Pets yet */}
-      {hasLostReports && matchPairs.length === 0 && !loading && (
+      {hasLostReports && matchPairs.length === 0 && !loading && !matchError && (
         <div className="bg-white rounded-[32px] p-8 sm:p-12 border border-stone-200 text-center max-w-2xl mx-auto space-y-4 pet-shadow">
           <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto shadow-inner">
             <Clock className="w-8 h-8" />
           </div>
           <div>
             <h2 className="text-xl font-extrabold text-stone-900">
-              No Matches Found Yet for Your Lost Pet
+              {hasFoundReports ? 'No Matches Found Yet for Your Pet Reports' : 'No Matches Found Yet for Your Lost Pet'}
             </h2>
             <p className="text-xs sm:text-sm text-stone-500 mt-2 max-w-lg mx-auto leading-relaxed">
-              We continuously scan all community found pet reports across your township. Currently, none of the newly discovered pets match your lost pet’s breed, coat colour, or location.
+              {hasFoundReports
+                ? 'We continuously compare your lost and found reports against matching reports from other community members. No reports currently meet the matching criteria.'
+                : 'We continuously scan all community found pet reports across your township. Currently, none of the newly discovered pets match your lost pet’s breed, coat colour, or location.'}
             </p>
           </div>
 
@@ -362,7 +381,7 @@ const PossibleMatchesPage = () => {
       )}
 
       {/* CASE 3: User ONLY posted Found Pet Report(s) */}
-      {hasFoundReportsOnly && !loading && (
+      {hasFoundReportsOnly && matchPairs.length === 0 && !loading && !matchError && (
         <div className="bg-white rounded-[32px] p-8 sm:p-12 border border-emerald-100 text-center max-w-2xl mx-auto space-y-4 pet-shadow">
           <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-inner">
             <CheckCircle2 className="w-8 h-8" />
@@ -394,7 +413,7 @@ const PossibleMatchesPage = () => {
       )}
 
       {/* CASE 4: User has NOT posted any reports yet ("nothing post") */}
-      {hasNoReports && !loading && (
+      {hasNoReports && !loading && !matchError && (
         <div className="bg-white rounded-[32px] p-8 sm:p-12 border border-stone-200 text-center max-w-2xl mx-auto space-y-4 pet-shadow">
           <div className="w-16 h-16 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
             <GitCompare className="w-8 h-8" />

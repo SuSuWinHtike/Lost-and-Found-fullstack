@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminAction;
 use App\Models\Complaint;
 use App\Models\PetCategory;
 use App\Models\PetReport;
@@ -170,6 +171,53 @@ class AdminDashboardController extends Controller
                 'target' => $complaint->subject,
                 'created_at' => $complaint->created_at,
                 'type' => 'complaint',
+            ]));
+
+        AdminAction::query()
+            ->with(['petReport:id,pet_name', 'targetUser:id,name', 'complaint:id,subject'])
+            ->latest()
+            ->limit(20)
+            ->get()
+            ->each(function (AdminAction $adminAction) use ($activities) {
+                [$action, $type] = match ($adminAction->action) {
+                    'approve_report', 'status_approved' => ['Report approved by admin', 'approval'],
+                    'reject_report', 'status_rejected' => ['Report rejected by admin', 'approval'],
+                    'hide_post' => ['Pet listing hidden', 'moderation'],
+                    'restore_post' => ['Pet listing restored', 'moderation'],
+                    'remove_post' => ['Pet listing removed', 'moderation'],
+                    'dismiss_report' => ['Complaint dismissed', 'complaint'],
+                    'warn_user' => ['User warned', 'moderation'],
+                    'suspend_user' => ['User temporarily suspended', 'moderation'],
+                    'ban_user' => ['User permanently banned', 'moderation'],
+                    'update_user_role' => ['User role updated', 'user'],
+                    default => [ucfirst(str_replace('_', ' ', $adminAction->action)), 'moderation'],
+                };
+
+                $target = $adminAction->petReport?->pet_name
+                    ?: $adminAction->complaint?->subject
+                    ?: $adminAction->targetUser?->name
+                    ?: 'System record';
+
+                $activities->push([
+                    'id' => "admin-action-{$adminAction->id}",
+                    'action' => $action,
+                    'target' => $target,
+                    'created_at' => $adminAction->created_at,
+                    'type' => $type,
+                ]);
+            });
+
+        PetReport::query()
+            ->where('status', 'reunited')
+            ->latest('updated_at')
+            ->limit(8)
+            ->get(['id', 'pet_name', 'updated_at'])
+            ->each(fn (PetReport $report) => $activities->push([
+                'id' => "reunited-{$report->id}",
+                'action' => 'Pet reunited',
+                'target' => $report->pet_name ?: 'Unnamed pet',
+                'created_at' => $report->updated_at,
+                'type' => 'reunion',
             ]));
 
         return $activities

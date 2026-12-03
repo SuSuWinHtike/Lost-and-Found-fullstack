@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Layers,
   MapPin,
-  Megaphone,
   BarChart3,
   Settings,
   LogOut,
@@ -35,7 +34,6 @@ const AdminSidebar = ({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) =>
     { name: 'Complaints', path: '/admin/complaints', icon: AlertTriangle, badgeCount: pendingComplaints },
     { name: 'Categories', path: '/admin/categories', icon: Layers },
     { name: 'Locations', path: '/admin/locations', icon: MapPin },
-    { name: 'Announcements', path: '/admin/announcements', icon: Megaphone },
     { name: 'System Reports', path: '/admin/system-reports', icon: BarChart3 },
     { name: 'Settings', path: '/admin/settings', icon: Settings },
   ];

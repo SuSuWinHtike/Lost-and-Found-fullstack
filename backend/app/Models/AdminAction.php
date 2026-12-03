@@ -33,4 +33,14 @@ class AdminAction extends Model
     {
         return $this->belongsTo(Complaint::class);
     }
+
+    public function petReport(): BelongsTo
+    {
+        return $this->belongsTo(PetReport::class)->withTrashed();
+    }
+
+    public function targetUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'target_user_id');
+    }
 }

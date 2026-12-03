@@ -55,7 +55,7 @@ const formatComplaint = (complaint) => ({
 });
 
 const ComplaintManagementPage = () => {
-  const { addToast } = useApp();
+  const { addToast, refreshPets, refreshUsers } = useApp();
   const [complaints, setComplaints] = useState([]);
   const [summary, setSummary] = useState({ total: 0, pending: 0, under_review: 0, resolved: 0, rejected: 0, categories: [] });
   const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
@@ -69,7 +69,6 @@ const ComplaintManagementPage = () => {
   const [selected, setSelected] = useState(null);
   const [adminNotes, setAdminNotes] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
-  const [suspensionDays, setSuspensionDays] = useState(7);
   const [saving, setSaving] = useState(false);
   const [evidenceUrls, setEvidenceUrls] = useState({});
   const evidenceUrlsRef = useRef({});
@@ -143,11 +142,10 @@ const ComplaintManagementPage = () => {
     if (!selected || saving) return;
     const labels = {
       dismiss_report: 'Dismiss this report',
-      warn_user: `Warn ${selected.reportedUser?.name || 'this user'}`,
       hide_post: 'Hide the reported post',
       restore_post: 'Restore the reported post',
       remove_post: 'Permanently remove this post from public listings',
-      suspend_user: `Temporarily suspend ${selected.reportedUser?.name || 'this user'} for ${suspensionDays} days`,
+      suspend_user: `Temporarily suspend ${selected.reportedUser?.name || 'this user'} for 7 days`,
       ban_user: `Permanently ban ${selected.reportedUser?.name || 'this user'}`,
     };
     if (!window.confirm(`${labels[action]}? This action will be recorded in the admin activity log.`)) return;
@@ -158,10 +156,20 @@ const ComplaintManagementPage = () => {
       const response = await complaintService.performAdminAction(selected.id, {
         action,
         notes: adminNotes.trim() || undefined,
-        ...(action === 'suspend_user' ? { suspension_days: Number(suspensionDays) } : {}),
+        ...(action === 'suspend_user' ? { suspension_days: 7 } : {}),
       });
       setSelected(formatComplaint(response.data));
       addToast(response.message || 'Moderation action recorded.', 'success');
+      if (['hide_post', 'restore_post', 'remove_post'].includes(action)) {
+        await refreshPets();
+      }
+      if (['suspend_user', 'ban_user'].includes(action)) {
+        try {
+          await refreshUsers();
+        } catch {
+          setError('Action completed, but the user list could not be refreshed. Use Refresh to reload it.');
+        }
+      }
       await reload();
     } catch (actionError) {
       setError(actionError.response?.data?.message || 'Could not complete the moderation action.');
@@ -369,6 +377,9 @@ const ComplaintManagementPage = () => {
                   <p className="mt-2 font-bold text-stone-800">{selected.post.pet_name || `${selected.post.type} pet post`} · #{selected.post.id}</p>
                   <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-stone-600">{selected.post.description || 'No post description.'}</p>
                   <p className="mt-1 text-xs text-stone-500">{selected.post.type} · {selected.post.status} · owner: {selected.post.user?.name || 'Unavailable'}</p>
+                  <p className="mt-1 text-xs font-bold text-stone-700">
+                    Listing visibility: {selected.post.deleted_at ? 'Removed from public listings' : selected.post.is_hidden ? 'Hidden from public listings' : 'Visible in public listings'}
+                  </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {(selected.post.images || []).map((image) => (
                       <a key={image.id} href={image.image_path} target="_blank" rel="noreferrer" className="block h-20 w-20 overflow-hidden rounded-lg border border-stone-200">
@@ -413,24 +424,19 @@ const ComplaintManagementPage = () => {
             <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-4">
               <button type="button" onClick={() => updateStatus('under_review')} disabled={saving} className="rounded-xl bg-sky-100 px-3 py-2 text-xs font-bold text-sky-800 disabled:opacity-50">Mark Under Review</button>
               <button type="button" onClick={() => updateStatus('need_more_information')} disabled={saving} className="rounded-xl bg-violet-100 px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">Request Information</button>
-              <button type="button" onClick={() => updateStatus('resolved')} disabled={saving} className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Resolve Report</button>
-              <button type="button" onClick={() => updateStatus('rejected')} disabled={saving} className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold text-stone-700 disabled:opacity-50">Reject Report</button>
+              <button type="button" onClick={() => updateStatus('resolved')} disabled={saving} className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Resolve Complaint</button>
+              <button type="button" onClick={() => updateStatus('rejected')} disabled={saving} className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-bold text-stone-700 disabled:opacity-50">Reject Complaint</button>
             </div>
 
             <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
               <h3 className="text-sm font-extrabold text-stone-900">Moderation actions</h3>
-              <p className="mt-1 text-xs text-stone-600">Actions are manual, confirmed, and recorded. Reports never automatically remove posts.</p>
+              <p className="mt-1 text-xs text-stone-600">Resolving a complaint closes this case only. Use Hide/Restore or Remove Post to change the listing's public visibility.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => performAction('dismiss_report')} disabled={saving} className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-bold">Dismiss Report</button>
-                <button type="button" onClick={() => performAction('warn_user')} disabled={saving || !selected.reportedUser} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-800">Warn User</button>
                 {selected.post?.is_hidden || selected.post?.deleted_at
                   ? <button type="button" onClick={() => performAction('restore_post')} disabled={saving} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-bold text-emerald-800">Restore Post</button>
                   : <button type="button" onClick={() => performAction('hide_post')} disabled={saving || !selected.post} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-800">Hide Post</button>}
                 <button type="button" onClick={() => performAction('remove_post')} disabled={saving || !selected.post} className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-700"><Trash2 className="h-3.5 w-3.5" /> Remove Post</button>
-                <label className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-600">
-                  Suspend days
-                  <input type="number" min="1" max="365" value={suspensionDays} onChange={(event) => setSuspensionDays(event.target.value)} className="w-14 rounded border border-stone-200 px-1.5 py-1" />
-                </label>
                 <button type="button" onClick={() => performAction('suspend_user')} disabled={saving || !selected.reportedUser} className="rounded-lg border border-orange-300 bg-white px-3 py-2 text-xs font-bold text-orange-800">Temporarily Suspend</button>
                 <button type="button" onClick={() => performAction('ban_user')} disabled={saving || !selected.reportedUser} className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-700"><Ban className="h-3.5 w-3.5" /> Permanently Ban</button>
               </div>

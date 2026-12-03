@@ -23,18 +23,17 @@ import CreateReportPage from './pages/user/CreateReportPage';
 import PossibleMatchesPage from './pages/user/PossibleMatchesPage';
 import MessagesPage from './pages/user/MessagesPage';
 import NotificationsPage from './pages/user/NotificationsPage';
+import WarningDetailsPage from './pages/user/WarningDetailsPage';
 import MyReportsPage from './pages/user/MyReportsPage';
 import ProfilePage from './pages/user/ProfilePage';
 
 // Admin Dashboard Pages
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import UserManagementPage from './pages/admin/UserManagementPage';
-import LostPetReportsPage from './pages/admin/LostPetReportsPage';
-import FoundPetReportsPage from './pages/admin/FoundPetReportsPage';
+import AdminPetReportsPage from './pages/admin/AdminPetReportsPage';
 import ComplaintManagementPage from './pages/admin/ComplaintManagementPage';
 import CategoryManagementPage from './pages/admin/CategoryManagementPage';
 import LocationManagementPage from './pages/admin/LocationManagementPage';
-import AnnouncementManagementPage from './pages/admin/AnnouncementManagementPage';
 import SystemReportsPage from './pages/admin/SystemReportsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 
@@ -128,6 +127,7 @@ function App() {
             <Route path="matches" element={<PossibleMatchesPage />} />
             <Route path="messages" element={<MessagesPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="warnings/:id" element={<WarningDetailsPage />} />
             <Route path="community" element={<Navigate to="/user/pet-reports" replace />} />
             <Route path="my-reports" element={<MyReportsPage />} />
             <Route path="profile" element={<ProfilePage />} />
@@ -138,12 +138,11 @@ function App() {
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboardPage />} />
             <Route path="users" element={<UserManagementPage />} />
-            <Route path="lost-reports" element={<LostPetReportsPage />} />
-            <Route path="found-reports" element={<FoundPetReportsPage />} />
+            <Route path="lost-reports" element={<AdminPetReportsPage type="lost" />} />
+            <Route path="found-reports" element={<AdminPetReportsPage type="found" />} />
             <Route path="complaints" element={<ComplaintManagementPage />} />
             <Route path="categories" element={<CategoryManagementPage />} />
             <Route path="locations" element={<LocationManagementPage />} />
-            <Route path="announcements" element={<AnnouncementManagementPage />} />
             <Route path="system-reports" element={<SystemReportsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
           </Route>

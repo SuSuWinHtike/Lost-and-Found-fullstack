@@ -50,7 +50,6 @@ const Footer = () => {
               <li><Link to="/user/matches" className="hover:text-amber-400 transition">Possible Pet Matches</Link></li>
               <li><Link to="/user/my-reports" className="hover:text-amber-400 transition">My Pet Reports</Link></li>
               <li><Link to="/user/messages" className="hover:text-amber-400 transition">Messages & Chat</Link></li>
-              <li><Link to="/admin/dashboard" className="hover:text-amber-400 transition flex items-center gap-1">Admin Portal <span className="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">Staff</span></Link></li>
             </ul>
           </div>
 

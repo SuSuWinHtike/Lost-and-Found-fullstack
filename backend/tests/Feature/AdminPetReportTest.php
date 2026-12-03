@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CityTownship;
 use App\Models\Complaint;
 use App\Models\PetCategory;
+use App\Models\PetImage;
 use App\Models\PetReport;
 use App\Models\StateRegion;
 use App\Models\User;
@@ -143,6 +144,52 @@ class AdminPetReportTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_hide_restore_and_remove_a_listing_with_audit_records(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $owner = User::factory()->create();
+        $report = $this->createReport($owner, 'lost', 'approved');
+
+        $this->actingAs($admin)
+            ->getJson('/api/admin/pet-reports?type=lost')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $report->id]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/pet-reports/{$report->id}/actions", ['action' => 'hide_post'])
+            ->assertOk()
+            ->assertJsonPath('data.is_hidden', true);
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'pet_report_id' => $report->id,
+            'action' => 'hide_post',
+        ]);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/pet-reports')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $report->id]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/pet-reports/{$report->id}/actions", ['action' => 'restore_post'])
+            ->assertOk()
+            ->assertJsonPath('data.is_hidden', false);
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'pet_report_id' => $report->id,
+            'action' => 'restore_post',
+        ]);
+
+        $this->actingAs($admin)
+            ->deleteJson("/api/admin/pet-reports/{$report->id}")
+            ->assertOk();
+        $this->assertSoftDeleted('pet_reports', ['id' => $report->id]);
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'pet_report_id' => $report->id,
+            'action' => 'remove_post',
+        ]);
+    }
+
     public function test_non_admin_users_cannot_access_admin_report_endpoints(): void
     {
         $user = User::factory()->create(['role' => 'user']);
@@ -159,6 +206,49 @@ class AdminPetReportTest extends TestCase
         $this->actingAs($user)
             ->deleteJson("/api/admin/pet-reports/{$report->id}")
             ->assertForbidden();
+    }
+
+    public function test_report_owner_can_remove_saved_photos_and_clear_optional_fields_when_editing(): void
+    {
+        $owner = User::factory()->create();
+        $report = $this->createReport($owner, 'found', 'pending');
+        $report->update([
+            'secondary_color' => 'White chest',
+            'collar_description' => 'Red collar',
+            'microchip_id' => 'CHIP-123',
+            'physical_condition' => 'Limping',
+            'safe_holding_location' => 'Local clinic',
+        ]);
+        $retainedImage = PetImage::create([
+            'pet_report_id' => $report->id,
+            'image_path' => 'https://example.test/keep.jpg',
+        ]);
+        $removedImage = PetImage::create([
+            'pet_report_id' => $report->id,
+            'image_path' => 'https://example.test/remove.jpg',
+        ]);
+
+        $this->actingAs($owner)
+            ->putJson("/api/my-reports/{$report->id}", [
+                'keep_image_ids' => json_encode([$retainedImage->id]),
+                'secondary_color' => null,
+                'collar_description' => null,
+                'microchip_id' => null,
+                'physical_condition' => null,
+                'safe_holding_location' => null,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('pet_images', ['id' => $retainedImage->id]);
+        $this->assertDatabaseMissing('pet_images', ['id' => $removedImage->id]);
+        $this->assertDatabaseHas('pet_reports', [
+            'id' => $report->id,
+            'secondary_color' => null,
+            'collar_description' => null,
+            'microchip_id' => null,
+            'physical_condition' => null,
+            'safe_holding_location' => null,
+        ]);
     }
 
     private function createReport(User $user, string $type, string $status): PetReport

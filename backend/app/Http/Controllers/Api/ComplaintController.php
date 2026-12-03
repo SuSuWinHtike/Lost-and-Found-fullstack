@@ -114,6 +114,52 @@ class ComplaintController extends Controller
         ], 201);
     }
 
+    public function warningDetails(Request $request, int $id): JsonResponse
+    {
+        $warning = AdminAction::query()
+            ->where('complaint_id', $id)
+            ->where('target_user_id', $request->user()->id)
+            ->where('action', 'warn_user')
+            ->latest()
+            ->first();
+
+        if (! $warning) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Warning details not found.',
+            ], 404);
+        }
+
+        $complaint = Complaint::with('petReport')->findOrFail($warning->complaint_id);
+        $post = $complaint->petReport;
+        $relatedPost = $post && (int) $post->user_id === (int) $request->user()->id
+            ? [
+                'id' => $post->id,
+                'pet_name' => $post->pet_name,
+                'type' => $post->type,
+                'status' => $post->status,
+                'description' => $post->description,
+                'is_hidden' => $post->is_hidden,
+                'deleted_at' => $post->deleted_at,
+            ]
+            : null;
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'issued_at' => $warning->created_at,
+                'complaint' => [
+                    'id' => $complaint->id,
+                    'subject' => $complaint->subject,
+                    'description' => $complaint->description,
+                    'status' => $complaint->status,
+                    'created_at' => $complaint->created_at,
+                ],
+                'pet_report' => $relatedPost,
+            ],
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         if (! $request->user()->isAdmin()) {
@@ -280,7 +326,13 @@ class ComplaintController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Complaint case updated.',
+            'message' => match ($complaint->status) {
+                'resolved' => 'Complaint resolved. The pet listing remains unchanged unless you chose a post action.',
+                'rejected', 'dismissed' => 'Complaint rejected. The pet listing remains unchanged unless you chose a post action.',
+                'under_review', 'in_review' => 'Complaint marked under review.',
+                'need_more_information' => 'Request for more information sent.',
+                default => 'Complaint case updated.',
+            },
             'data' => $complaint->load(['user', 'reportedUser', 'petReport.user', 'petReport.images', 'evidence', 'actions.admin']),
         ]);
     }
@@ -321,7 +373,13 @@ class ComplaintController extends Controller
                 $complaint->update(['status' => 'rejected']);
                 $this->notifyComplaintParties($complaint, 'Complaint dismissed', 'has been dismissed');
             } elseif ($action === 'warn_user') {
-                $this->notify($targetUser->id, 'Account warning', 'An administrator issued a warning after reviewing a report about your account or post.', $complaint);
+                $this->notify(
+                    $targetUser->id,
+                    'Account warning',
+                    "A warning was issued after reviewing complaint #{$complaint->id}: {$complaint->subject}.",
+                    $complaint,
+                    "/user/warnings/{$complaint->id}",
+                );
             } elseif ($action === 'hide_post') {
                 $post->update(['is_hidden' => true]);
                 $this->notify($targetUser->id, 'Pet post hidden', "Pet post #{$post->id} was hidden by an administrator after review.", $complaint);
@@ -358,9 +416,19 @@ class ComplaintController extends Controller
             ]);
         });
 
+        $message = match ($action) {
+            'dismiss_report' => 'Complaint dismissed.',
+            'warn_user' => 'Warning sent to the reported user.',
+            'hide_post' => 'Pet post hidden from public listings.',
+            'restore_post' => 'Pet post restored to public listings.',
+            'remove_post' => 'Pet post removed from public listings.',
+            'suspend_user' => "User suspended until {$targetUser->suspended_until->toDateString()}.",
+            'ban_user' => 'User permanently banned.',
+        };
+
         return response()->json([
             'status' => 'success',
-            'message' => 'Moderation action recorded.',
+            'message' => $message,
             'data' => $complaint->fresh()->load(['user', 'reportedUser', 'petReport.user', 'petReport.images', 'evidence', 'actions.admin']),
         ]);
     }
@@ -395,14 +463,20 @@ class ComplaintController extends Controller
         }
     }
 
-    private function notify(int $userId, string $title, string $message, Complaint $complaint): void
+    private function notify(
+        int $userId,
+        string $title,
+        string $message,
+        Complaint $complaint,
+        string $actionUrl = '/user/notifications',
+    ): void
     {
         Notification::create([
             'user_id' => $userId,
             'type' => 'complaint',
             'title' => $title,
             'message' => $message,
-            'action_url' => '/user/notifications',
+            'action_url' => $actionUrl,
             'data' => [
                 'complaint_id' => $complaint->id,
                 'pet_report_id' => $complaint->pet_report_id,

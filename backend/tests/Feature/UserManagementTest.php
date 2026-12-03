@@ -29,7 +29,9 @@ class UserManagementTest extends TestCase
                 'state_region' => 'Yangon Region',
             ])
             ->assertOk()
-            ->assertJsonPath('user.name', 'Updated Member');
+            ->assertJsonPath('user.name', 'Updated Member')
+            ->assertJsonPath('user.township', 'Kamayut Township')
+            ->assertJsonPath('user.state_region', 'Yangon Region');
 
         $this->actingAs($admin)
             ->postJson("/api/users/{$user->id}/toggle-status")
@@ -95,6 +97,46 @@ class UserManagementTest extends TestCase
         $this->assertDatabaseHas('users', [
             'id' => $anotherAdmin->id,
             'status' => 'active',
+        ]);
+    }
+
+    public function test_admin_can_suspend_ban_and_reactivate_a_user_with_audit_records(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/users/{$user->id}/moderate", [
+                'action' => 'suspend',
+                'suspension_days' => 5,
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.status', 'suspended');
+        $this->assertNotNull($user->fresh()->suspended_until);
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'target_user_id' => $user->id,
+            'action' => 'suspend_user',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/users/{$user->id}/moderate", ['action' => 'ban'])
+            ->assertOk()
+            ->assertJsonPath('user.status', 'banned');
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'target_user_id' => $user->id,
+            'action' => 'ban_user',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/users/{$user->id}/moderate", ['action' => 'reactivate'])
+            ->assertOk()
+            ->assertJsonPath('user.status', 'active');
+        $this->assertDatabaseHas('admin_actions', [
+            'admin_id' => $admin->id,
+            'target_user_id' => $user->id,
+            'action' => 'reactivate_user',
         ]);
     }
 }

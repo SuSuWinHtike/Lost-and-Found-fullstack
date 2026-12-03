@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import authService from '../../services/authService';
 import { PawPrint, Mail, Lock, LogIn, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 const LoginPage = () => {
@@ -11,9 +10,6 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [forgotModalOpen, setForgotModalOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotLoading, setForgotLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleLogin = async (e) => {
@@ -35,25 +31,6 @@ const LoginPage = () => {
       // Error toast already triggered by login action in AppContext
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const handleForgotPassword = async (e) => {
-    e.preventDefault();
-    if (!forgotEmail.trim()) {
-      addToast('Please enter your email address.', 'warning');
-      return;
-    }
-    setForgotLoading(true);
-    try {
-      const res = await authService.forgotPassword(forgotEmail);
-      addToast(res.message || 'Password reset instructions sent to your email.', 'success');
-      setForgotModalOpen(false);
-      setForgotEmail('');
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Email not found.', 'error');
-    } finally {
-      setForgotLoading(false);
     }
   };
 
@@ -100,13 +77,6 @@ const LoginPage = () => {
               <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
                 Password
               </label>
-              <button
-                type="button"
-                onClick={() => { setForgotEmail(email); setForgotModalOpen(true); }}
-                className="text-[11px] font-semibold text-amber-600 hover:underline cursor-pointer"
-              >
-                Forgot password?
-              </button>
             </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
@@ -167,44 +137,6 @@ const LoginPage = () => {
         </div>
 
       </div>
-
-      {/* Forgot Password Modal */}
-      {forgotModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-amber-100 animate-in fade-in zoom-in-95">
-            <h3 className="text-lg font-black text-stone-900 mb-1">Reset Password</h3>
-            <p className="text-xs text-stone-500 mb-4">
-              Enter your registered email address and we will verify your account.
-            </p>
-            <form onSubmit={handleForgotPassword} className="space-y-3">
-              <input
-                type="email"
-                required
-                value={forgotEmail}
-                onChange={(e) => setForgotEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
-              />
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setForgotModalOpen(false)}
-                  className="w-1/2 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={forgotLoading}
-                  className="w-1/2 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1"
-                >
-                  {forgotLoading ? 'Checking...' : 'Send Link'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

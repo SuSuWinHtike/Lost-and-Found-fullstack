@@ -16,11 +16,13 @@ class Message extends Model
         'recipient_id',
         'message_text',
         'is_read',
+        'delivered_at',
         'read_at',
     ];
 
     protected $casts = [
         'is_read' => 'boolean',
+        'delivered_at' => 'datetime',
         'read_at' => 'datetime',
     ];
 

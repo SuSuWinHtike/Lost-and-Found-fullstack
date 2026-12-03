@@ -38,10 +38,12 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $email = strtolower(trim($request->email));
-        $user = User::where('email', $email)->first();
+        $login = strtolower(trim($request->email));
+        $user = User::whereRaw('LOWER(email) = ?', [$login])
+            ->orWhereRaw('LOWER(name) = ?', [$login])
+            ->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
+        if (! $user || ! $this->passwordMatches($request->password, $user->password, $user)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Invalid email or password. Please try again.',
@@ -70,6 +72,33 @@ class AuthController extends Controller
             'token' => $token,
             'user' => $user,
         ]);
+    }
+
+    private function passwordMatches(string $password, ?string $storedPassword, User $user): bool
+    {
+        if (! $storedPassword) {
+            return false;
+        }
+
+        if (Hash::check($password, $storedPassword)) {
+            return true;
+        }
+
+        $passwordInfo = password_get_info($storedPassword);
+        if (($passwordInfo['algo'] ?? null) !== null && password_verify($password, $storedPassword)) {
+            return true;
+        }
+
+        $legacyMatches = hash_equals($storedPassword, $password)
+            || hash_equals($storedPassword, md5($password))
+            || hash_equals($storedPassword, sha1($password))
+            || hash_equals($storedPassword, hash('sha256', $password));
+
+        if ($legacyMatches) {
+            $user->update(['password' => Hash::make($password)]);
+        }
+
+        return $legacyMatches;
     }
 
     public function logout(Request $request): JsonResponse

@@ -15,6 +15,7 @@ const AnnouncementManagementPage = () => {
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -50,11 +51,16 @@ const AnnouncementManagementPage = () => {
   };
 
   const handleDelete = async (id) => {
+    if (!window.confirm('Delete this announcement? It will be removed from the database and public updates.')) return;
+
+    setDeletingId(id);
     setError('');
     try {
       await deleteAnnouncement(id);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not delete this announcement.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -182,11 +188,14 @@ const AnnouncementManagementPage = () => {
 
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 <button
+                  type="button"
                   onClick={() => handleDelete(item.id)}
-                  className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition border border-stone-200"
+                  disabled={deletingId === item.id}
+                  className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition border border-stone-200 disabled:opacity-50"
                   title="Delete Announcement"
+                  aria-label={`Delete announcement ${item.title}`}
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {deletingId === item.id ? <span className="block h-4 w-4 animate-spin rounded-full border-2 border-stone-300 border-t-rose-600" /> : <Trash2 className="w-4 h-4" />}
                 </button>
               </div>
             </div>

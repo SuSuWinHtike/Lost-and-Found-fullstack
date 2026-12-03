@@ -38,6 +38,11 @@ export const authService = {
     return response.data.user;
   },
 
+  updateCurrentUser(user) {
+    localStorage.setItem('petlove_user', JSON.stringify(user));
+    return user;
+  },
+
   async forgotPassword(email) {
     const response = await api.post('/auth/forgot-password', { email });
     return response.data;

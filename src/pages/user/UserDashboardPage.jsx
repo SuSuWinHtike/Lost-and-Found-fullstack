@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp, formatPetForFrontend } from '../../context/AppContext';
 import dashboardService from '../../services/dashboardService';
+import matchService from '../../services/matchService';
 import PetCard from '../../components/user/PetCard';
 import Badge from '../../components/common/Badge';
 import {
@@ -29,6 +30,8 @@ const UserDashboardPage = () => {
 
   const [dbStats, setDbStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [possibleMatchesCount, setPossibleMatchesCount] = useState(null);
+  const [matchesLoading, setMatchesLoading] = useState(true);
   const [reportTab, setReportTab] = useState('my'); // 'my' | 'community'
 
   const loadDashboardData = async () => {
@@ -48,11 +51,36 @@ const UserDashboardPage = () => {
     loadDashboardData();
   }, []);
 
+  useEffect(() => {
+    let isCurrent = true;
+
+    matchService.getPossibleMatches()
+      .then(result => {
+        if (isCurrent) {
+          setPossibleMatchesCount(result.total_matches);
+        }
+      })
+      .catch(error => {
+        console.error('Failed to load dashboard possible matches:', error);
+        if (isCurrent) {
+          setPossibleMatchesCount(null);
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setMatchesLoading(false);
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
   // Metrics from real DB
   const totalLost = dbStats ? dbStats.active_lost_reports : 0;
   const totalFound = dbStats ? dbStats.active_found_reports : 0;
   const totalReunited = dbStats ? dbStats.reunited_pets : 0;
-  const possibleMatchesCount = dbStats ? dbStats.potential_matches : 0;
 
   // Real user reports from DB or filtered from pets state
   const myReports = (dbStats?.recent_reports && dbStats.recent_reports.length > 0)
@@ -200,7 +228,7 @@ const UserDashboardPage = () => {
               )}
             </div>
             <div className="text-3xl font-black text-amber-600">
-              {loading ? '...' : possibleMatchesCount}
+              {matchesLoading ? '...' : possibleMatchesCount ?? '—'}
             </div>
             <span className="text-[11px] text-amber-700 font-semibold mt-1 block group-hover:underline">
               Compare lost & found →

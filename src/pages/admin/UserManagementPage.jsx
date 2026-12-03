@@ -5,6 +5,7 @@ import {
   Search,
   UserX,
   UserCheck,
+  Ban,
   Edit,
   Eye,
   X,
@@ -12,13 +13,14 @@ import {
 } from 'lucide-react';
 
 const UserManagementPage = () => {
-  const { users = [], refreshUsers, toggleUserStatus, updateUser } = useApp();
+  const { users = [], refreshUsers, toggleUserStatus, moderateUser, updateUser } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [hasLoadedUsers, setHasLoadedUsers] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState(null);
+  const [suspensionDays, setSuspensionDays] = useState(7);
   const [error, setError] = useState('');
 
   // Modals
@@ -79,12 +81,36 @@ const UserManagementPage = () => {
   };
 
   const handleToggleStatus = async (user) => {
+    const action = user.status.toLowerCase() === 'active' ? 'suspend' : 'reactivate';
+    const confirmation = action === 'suspend'
+      ? `Suspend ${user.name} for ${suspensionDays} days?`
+      : `Reactivate ${user.name}'s account?`;
+    if (!window.confirm(confirmation)) return;
+
     setUpdatingUserId(user.id);
     setError('');
     try {
-      await toggleUserStatus(user.id);
+      if (action === 'suspend') {
+        await moderateUser(user.id, action, suspensionDays);
+      } else {
+        await toggleUserStatus(user.id);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update this user status. Please try again.');
+      setError(err.response?.data?.message || err.message || 'Could not update this user status. Please try again.');
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleBanUser = async (user) => {
+    if (!window.confirm(`Permanently ban ${user.name}? They will be signed out and unable to sign in.`)) return;
+
+    setUpdatingUserId(user.id);
+    setError('');
+    try {
+      await moderateUser(user.id, 'ban');
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not ban this user. Please try again.');
     } finally {
       setUpdatingUserId(null);
     }
@@ -152,6 +178,7 @@ const UserManagementPage = () => {
             <option value="all">All User Statuses</option>
             <option value="active">Active Only</option>
             <option value="suspended">Suspended Only</option>
+            <option value="banned">Banned Only</option>
             <option value="deactivated">Deactivated Only</option>
           </select>
           <button
@@ -163,6 +190,18 @@ const UserManagementPage = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
+          <label className="flex items-center gap-2 whitespace-nowrap text-xs font-semibold text-stone-600">
+            Suspend days
+            <input
+              type="number"
+              min="1"
+              max="365"
+              value={suspensionDays}
+              onChange={(event) => setSuspensionDays(event.target.value)}
+              className="w-16 rounded-lg border border-stone-200 px-2 py-2 text-sm"
+              aria-label="Suspension duration in days"
+            />
+          </label>
         </div>
       </div>
 
@@ -243,6 +282,7 @@ const UserManagementPage = () => {
                         <Edit className="w-3.5 h-3.5" />
                       </button>
                       {user.role !== 'admin' && (
+                        <>
                         <button
                           onClick={() => handleToggleStatus(user)}
                           disabled={updatingUserId === user.id}
@@ -255,8 +295,21 @@ const UserManagementPage = () => {
                         >
                           {updatingUserId === user.id
                             ? <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            : (user.status === 'Active' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />)}
+                            : (user.status.toLowerCase() === 'active' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />)}
                         </button>
+                        {user.status.toLowerCase() !== 'banned' && (
+                          <button
+                            onClick={() => handleBanUser(user)}
+                            disabled={updatingUserId === user.id}
+                            className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60"
+                            title="Permanently Ban User"
+                          >
+                            {updatingUserId === user.id
+                              ? <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              : <Ban className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                        </>
                       )}
                     </div>
                   </td>

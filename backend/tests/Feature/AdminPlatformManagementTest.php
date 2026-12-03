@@ -16,6 +16,40 @@ class AdminPlatformManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_found_owner_receives_reverse_matches_against_lost_reports(): void
+    {
+        $finder = User::factory()->create();
+        $lostOwner = User::factory()->create();
+        $category = PetCategory::create(['name' => 'Dog', 'slug' => 'dog']);
+        $region = StateRegion::create(['name' => 'Yangon Region']);
+        $township = CityTownship::create([
+            'state_region_id' => $region->id,
+            'name' => 'Kamayut Township',
+        ]);
+
+        foreach ([[$finder, 'found'], [$lostOwner, 'lost']] as [$user, $type]) {
+            PetReport::create([
+                'user_id' => $user->id,
+                'category_id' => $category->id,
+                'type' => $type,
+                'pet_name' => ucfirst($type).' Dog',
+                'gender' => 'unknown',
+                'event_date' => now()->toDateString(),
+                'state_region_id' => $region->id,
+                'township_id' => $township->id,
+                'contact_name' => $user->name,
+                'contact_phone' => '0912345678',
+                'status' => 'approved',
+            ]);
+        }
+
+        $this->actingAs($finder)
+            ->getJson('/api/matches')
+            ->assertOk()
+            ->assertJsonPath('has_user_found_reports', true)
+            ->assertJsonCount(1, 'data');
+    }
+
     public function test_admin_can_publish_and_delete_public_announcements(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -159,6 +193,48 @@ class AdminPlatformManagementTest extends TestCase
         $this->assertDatabaseHas('cities_townships', ['id' => $sightingTownship->id]);
     }
 
+    public function test_admin_taxonomy_changes_are_available_to_report_forms(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $categoryResponse = $this->actingAs($admin)
+            ->postJson('/api/admin/pet-categories', ['name' => 'Bird'])
+            ->assertCreated();
+        $categoryId = $categoryResponse->json('data.id');
+
+        $breedResponse = $this->postJson('/api/admin/breeds', [
+            'category_id' => $categoryId,
+            'name' => 'Sparrow',
+        ])->assertCreated();
+        $breedId = $breedResponse->json('data.id');
+
+        $colorResponse = $this->postJson('/api/admin/colors', [
+            'name' => 'Sky Blue',
+            'hex_code' => '#87CEEB',
+        ])->assertCreated();
+        $colorId = $colorResponse->json('data.id');
+
+        $this->getJson('/api/admin/taxonomies')
+            ->assertOk()
+            ->assertJsonPath('data.categories.0.name', 'Bird')
+            ->assertJsonPath('data.categories.0.breeds.0.name', 'Sparrow')
+            ->assertJsonPath('data.colors.0.name', 'Sky Blue');
+        $this->getJson('/api/categories')
+            ->assertOk()
+            ->assertJsonPath('data.0.name', 'Bird')
+            ->assertJsonPath('data.0.breeds.0.name', 'Sparrow');
+        $this->getJson('/api/colors')
+            ->assertOk()
+            ->assertJsonPath('data.0.hex_code', '#87CEEB');
+
+        $this->deleteJson("/api/admin/breeds/{$breedId}")->assertOk();
+        $this->deleteJson("/api/admin/colors/{$colorId}")->assertOk();
+        $this->getJson('/api/admin/taxonomies')
+            ->assertOk()
+            ->assertJsonCount(0, 'data.categories.0.breeds')
+            ->assertJsonCount(0, 'data.colors');
+    }
+
     public function test_admin_settings_persist_matching_threshold_and_profile(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -293,6 +369,62 @@ class AdminPlatformManagementTest extends TestCase
             ])
             ->assertCreated();
 
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $admin->id,
+            'type' => 'report',
+            'title' => 'New pet report needs review',
+            'is_read' => false,
+        ]);
+    }
+
+    public function test_admin_report_notification_setting_takes_effect_immediately(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $reporter = User::factory()->create();
+        $category = PetCategory::create(['name' => 'Dog', 'slug' => 'dog']);
+        $region = StateRegion::create(['name' => 'Yangon Region']);
+        $township = CityTownship::create([
+            'state_region_id' => $region->id,
+            'name' => 'Kamayut Township',
+        ]);
+        $settings = [
+            'name' => $admin->name,
+            'email' => $admin->email,
+            'phone' => '0912345678',
+            'matching_threshold' => 50,
+            'maintenance_mode' => false,
+        ];
+
+        $this->actingAs($admin)
+            ->putJson('/api/admin/settings', $settings + ['notify_admins_on_new_reports' => false])
+            ->assertOk();
+
+        $submitReport = function (string $petName) use ($reporter, $category, $region, $township) {
+            return $this->actingAs($reporter)->postJson('/api/pet-reports', [
+                'type' => 'lost',
+                'category_id' => $category->id,
+                'pet_name' => $petName,
+                'gender' => 'unknown',
+                'event_date' => now()->toDateString(),
+                'state_region_id' => $region->id,
+                'township_id' => $township->id,
+                'contact_name' => $reporter->name,
+                'contact_phone' => '0912345678',
+            ])->assertCreated();
+        };
+
+        $submitReport('Milo');
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $admin->id,
+            'type' => 'report',
+            'title' => 'New pet report needs review',
+        ]);
+
+        $this->actingAs($admin)
+            ->putJson('/api/admin/settings', $settings + ['notify_admins_on_new_reports' => true])
+            ->assertOk();
+
+        $submitReport('Luna');
         $this->assertDatabaseHas('notifications', [
             'user_id' => $admin->id,
             'type' => 'report',

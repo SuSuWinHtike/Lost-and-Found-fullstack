@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useApp, formatPetForFrontend } from '../../context/AppContext';
 import petReportService from '../../services/petReportService';
 import Badge from '../../components/common/Badge';
-import { CheckCircle, Eye, RefreshCw, Search, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle, Eye, EyeOff, RefreshCw, Search, Trash2, XCircle } from 'lucide-react';
 
 const PAGE_DETAILS = {
   lost: {
@@ -84,7 +84,8 @@ const AdminPetReportsPage = ({ type }) => {
   }, [type]);
 
   const filteredReports = reports.filter((report) => {
-    if (statusFilter !== 'all' && report.status.toLowerCase() !== statusFilter) return false;
+    if (statusFilter === 'hidden' && !report.isHidden) return false;
+    if (statusFilter !== 'all' && statusFilter !== 'hidden' && report.status.toLowerCase() !== statusFilter) return false;
     if (!searchTerm.trim()) return true;
 
     const query = searchTerm.toLowerCase();
@@ -118,7 +119,7 @@ const AdminPetReportsPage = ({ type }) => {
   };
 
   const deleteReport = async (report) => {
-    if (!window.confirm(`Delete report #${report.id}?`)) return;
+    if (!window.confirm(`Delete report #${report.id}? It will be removed from public listings and retained for audit purposes.`)) return;
 
     setWorkingReportId(report.id);
     setError('');
@@ -129,6 +130,27 @@ const AdminPetReportsPage = ({ type }) => {
       addToast(response.message || 'Pet report removed.', 'success');
     } catch (err) {
       const message = err.response?.data?.message || 'Could not delete this report.';
+      setError(message);
+      addToast(message, 'error');
+    } finally {
+      setWorkingReportId(null);
+    }
+  };
+
+  const toggleHidden = async (report) => {
+    const action = report.isHidden ? 'restore_post' : 'hide_post';
+    const actionLabel = report.isHidden ? 'restore' : 'hide';
+    if (!window.confirm(`${actionLabel[0].toUpperCase()}${actionLabel.slice(1)} report #${report.id}?`)) return;
+
+    setWorkingReportId(report.id);
+    setError('');
+    try {
+      await petReportService.moderateAdminPetReport(report.id, action);
+      await loadReports();
+      await refreshPets();
+      addToast(action === 'hide_post' ? 'Pet report hidden.' : 'Pet report restored.', 'success');
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || `Could not ${actionLabel} this report.`;
       setError(message);
       addToast(message, 'error');
     } finally {
@@ -171,6 +193,7 @@ const AdminPetReportsPage = ({ type }) => {
             <option value="pending">Pending Review</option>
             <option value="reunited">Reunited</option>
             <option value="rejected">Rejected</option>
+            <option value="hidden">Hidden from public</option>
           </select>
           <button
             type="button"
@@ -239,10 +262,32 @@ const AdminPetReportsPage = ({ type }) => {
                       <div className="text-[11px] text-stone-500">{report.userPhone}</div>
                     </td>
                     <td className="py-4 px-6">
-                      <Badge type={report.status} text={report.status} size="sm" />
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge type={report.status} text={report.status} size="sm" />
+                        {report.isHidden && (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
+                            Hidden
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-4 px-6">
                       <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => toggleHidden(report)}
+                          disabled={isWorking}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-60 ${
+                            report.isHidden
+                              ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                              : 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                          }`}
+                          title={report.isHidden ? 'Restore to public listings' : 'Hide from public listings'}
+                          aria-label={report.isHidden ? 'Restore report to public listings' : 'Hide report from public listings'}
+                        >
+                          {isWorking ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : (report.isHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />)}
+                          <span>{report.isHidden ? 'Restore' : 'Hide'}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => setSelectedPetForModal(report)}
@@ -279,10 +324,12 @@ const AdminPetReportsPage = ({ type }) => {
                           type="button"
                           onClick={() => deleteReport(report)}
                           disabled={isWorking}
-                          className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60"
-                          title="Remove Inappropriate Report"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-2.5 py-1.5 font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-60"
+                          title="Delete report from public listings"
+                          aria-label={`Delete report ${report.id}`}
                         >
                           {isWorking ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                          Delete
                         </button>
                       </div>
                     </td>

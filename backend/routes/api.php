@@ -1,7 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AdminDashboardController;
+use App\Http\Controllers\Api\AdminLocationController;
+use App\Http\Controllers\Api\AdminPetReportController;
 use App\Http\Controllers\Api\AdminSettingsController;
+use App\Http\Controllers\Api\AdminTaxonomyController;
+use App\Http\Controllers\Api\AnnouncementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComplaintController;
 use App\Http\Controllers\Api\MatchController;
@@ -27,6 +32,7 @@ Route::get('/pet-reports', [PetReportController::class, 'index']);
 Route::get('/pet-reports/{id}', [PetReportController::class, 'show']);
 Route::get('/sightings', [SightingController::class, 'index']);
 Route::get('/system/status', [AdminSettingsController::class, 'status']);
+Route::get('/announcements', [AnnouncementController::class, 'publicIndex']);
 
 /*
 |--------------------------------------------------------------------------
@@ -52,6 +58,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Pet Reports operations
     Route::post('/pet-reports', [PetReportController::class, 'store']);
     Route::post('/pet-reports/{id}/favorite', [PetReportController::class, 'toggleFavorite']);
+    Route::get('/favorites', [PetReportController::class, 'favorites']);
 
     // My Submitted Reports
     Route::prefix('my-reports')->group(function () {
@@ -69,6 +76,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Complaints
     Route::post('/complaints', [ComplaintController::class, 'store']);
+    Route::get('/user/warnings/{id}', [ComplaintController::class, 'warningDetails']);
 
     // Direct Messaging
     Route::get('/conversations', [MessageController::class, 'conversations']);
@@ -90,14 +98,36 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // User Management
     Route::get('/users', [UserProfileController::class, 'users']);
+    Route::put('/users/{id}', [UserProfileController::class, 'updateUser']);
     Route::get('/community/users', [UserProfileController::class, 'communityUsers']);
     Route::post('/users/{id}/toggle-status', [UserProfileController::class, 'toggleUserStatus']);
 
     // Admin Moderation & Actions
     Route::prefix('admin')->group(function () {
+        Route::get('/dashboard-stats', [AdminDashboardController::class, 'index']);
+        Route::get('/taxonomies', [AdminTaxonomyController::class, 'index']);
+        Route::post('/pet-categories', [AdminTaxonomyController::class, 'storeCategory']);
+        Route::post('/breeds', [AdminTaxonomyController::class, 'storeBreed']);
+        Route::delete('/breeds/{id}', [AdminTaxonomyController::class, 'destroyBreed']);
+        Route::post('/colors', [AdminTaxonomyController::class, 'storeColor']);
+        Route::delete('/colors/{id}', [AdminTaxonomyController::class, 'destroyColor']);
+        Route::get('/locations', [AdminLocationController::class, 'index']);
+        Route::post('/locations/regions', [AdminLocationController::class, 'storeRegion']);
+        Route::put('/locations/regions/{id}', [AdminLocationController::class, 'updateRegion']);
+        Route::delete('/locations/regions/{id}', [AdminLocationController::class, 'destroyRegion']);
+        Route::post('/locations/townships', [AdminLocationController::class, 'storeTownship']);
+        Route::put('/locations/townships/{id}', [AdminLocationController::class, 'updateTownship']);
+        Route::delete('/locations/townships/{id}', [AdminLocationController::class, 'destroyTownship']);
+        Route::get('/announcements', [AnnouncementController::class, 'adminIndex']);
+        Route::post('/announcements', [AnnouncementController::class, 'store']);
+        Route::delete('/announcements/{id}', [AnnouncementController::class, 'destroy']);
+        Route::get('/pet-reports', [AdminPetReportController::class, 'index']);
+        Route::patch('/pet-reports/{id}/status', [AdminPetReportController::class, 'updateStatus']);
+        Route::post('/pet-reports/{id}/actions', [AdminPetReportController::class, 'moderate']);
+        Route::delete('/pet-reports/{id}', [AdminPetReportController::class, 'destroy']);
         Route::put('/pet-reports/{id}/status', [AdminController::class, 'updateReportStatus']);
-        Route::delete('/pet-reports/{id}', [AdminController::class, 'deleteReport']);
         Route::put('/users/{id}/role', [AdminController::class, 'updateUserRole']);
+        Route::post('/users/{id}/moderate', [UserProfileController::class, 'moderateUser']);
         Route::get('/settings', [AdminSettingsController::class, 'show']);
         Route::put('/settings', [AdminSettingsController::class, 'update']);
         Route::get('/complaints', [ComplaintController::class, 'index']);

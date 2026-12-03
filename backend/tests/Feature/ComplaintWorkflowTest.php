@@ -263,11 +263,41 @@ class ComplaintWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($admin)
+            ->postJson("/api/admin/complaints/{$complaintId}/actions", ['action' => 'warn_user'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Warning sent to the reported user.');
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'title' => 'Account warning',
+            'action_url' => "/user/warnings/{$complaintId}",
+        ]);
+        $this->actingAs($owner)
+            ->getJson("/api/user/warnings/{$complaintId}")
+            ->assertOk()
+            ->assertJsonPath('data.complaint.subject', 'Fake Pet Post')
+            ->assertJsonPath('data.pet_report.id', $post->id)
+            ->assertJsonMissingPath('data.complaint.admin_notes');
+        $this->actingAs($reporter)
+            ->getJson("/api/user/warnings/{$complaintId}")
+            ->assertNotFound();
+        $this->assertDatabaseHas('users', ['id' => $owner->id, 'status' => 'active']);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'title' => 'Account warning',
+        ]);
+        $this->assertDatabaseHas('admin_actions', [
+            'complaint_id' => $complaintId,
+            'admin_id' => $admin->id,
+            'action' => 'warn_user',
+        ]);
+
+        $this->actingAs($admin)
             ->postJson("/api/admin/complaints/{$complaintId}/actions", [
                 'action' => 'hide_post',
                 'notes' => 'Post contains mismatched pet photos.',
             ])
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('message', 'Pet post hidden from public listings.');
 
         $this->assertDatabaseHas('pet_reports', ['id' => $post->id, 'is_hidden' => true]);
         $this->assertDatabaseHas('admin_actions', [
@@ -282,8 +312,20 @@ class ComplaintWorkflowTest extends TestCase
 
         $this->actingAs($admin)
             ->postJson("/api/admin/complaints/{$complaintId}/actions", ['action' => 'restore_post'])
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('message', 'Pet post restored to public listings.');
         $this->assertDatabaseHas('pet_reports', ['id' => $post->id, 'is_hidden' => false, 'deleted_at' => null]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/complaints/{$complaintId}/actions", ['action' => 'remove_post'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Pet post removed from public listings.');
+        $this->assertSoftDeleted('pet_reports', ['id' => $post->id]);
+        $this->assertDatabaseHas('admin_actions', [
+            'complaint_id' => $complaintId,
+            'admin_id' => $admin->id,
+            'action' => 'remove_post',
+        ]);
     }
 
     public function test_temporary_suspension_has_a_finite_expiry_and_bans_are_supported(): void

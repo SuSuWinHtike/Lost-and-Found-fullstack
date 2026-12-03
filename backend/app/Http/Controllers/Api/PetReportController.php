@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Favorite;
+use App\Models\Notification;
 use App\Models\PetImage;
 use App\Models\PetReport;
+use App\Models\PlatformSetting;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +16,20 @@ use Illuminate\Support\Facades\Storage;
 
 class PetReportController extends Controller
 {
+    public function favorites(Request $request): JsonResponse
+    {
+        $favoriteIds = Favorite::where('user_id', $request->user()->id)
+            ->whereHas('petReport')
+            ->pluck('pet_report_id')
+            ->map(fn ($id) => (int) $id)
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $favoriteIds,
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $userId = auth('sanctum')->id();
@@ -25,8 +42,24 @@ class PetReportController extends Controller
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
+            if (! $authenticatedUser?->isAdmin() && $request->status !== 'approved') {
+                if ($userId) {
+                    $query->where('user_id', $userId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+            }
+        } elseif ($authenticatedUser?->isAdmin()) {
+            // Administrators can review every moderation state.
         } else {
-            $query->whereIn('status', ['approved', 'reunited', 'pending', 'rejected']);
+            $query->where(function ($visibility) use ($userId) {
+                $visibility->where('status', 'approved');
+                if ($userId) {
+                    $visibility->orWhere(function ($ownPending) use ($userId) {
+                        $ownPending->where('user_id', $userId)->where('status', 'pending');
+                    });
+                }
+            });
         }
 
         // Type filter: lost, found, or all
@@ -186,6 +219,14 @@ class PetReportController extends Controller
                 'message' => 'Pet report not found.',
             ], 404);
         }
+        if (! $authenticatedUser?->isAdmin()
+            && $report->status !== 'approved'
+            && ! ($report->status === 'pending' && (int) $report->user_id === (int) $authenticatedUser?->id)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pet report not found.',
+            ], 404);
+        }
 
         $userId = auth('sanctum')->id();
         $report->is_favorited = $userId ? Favorite::where('user_id', $userId)->where('pet_report_id', $report->id)->exists() : false;
@@ -310,7 +351,7 @@ class PetReportController extends Controller
                 'safe_holding_location' => $validated['safe_holding_location'] ?? null,
                 'contact_name' => $validated['contact_name'],
                 'contact_phone' => $validated['contact_phone'],
-                'status' => 'approved', // Auto-approved so it is immediately visible in Pet Reports
+                'status' => 'pending',
                 'is_featured' => false,
             ]);
 
@@ -336,6 +377,22 @@ class PetReportController extends Controller
                     'image_path' => $placeholder,
                     'is_primary' => true,
                 ]);
+            }
+
+            if (PlatformSetting::current()->notify_admins_on_new_reports) {
+                User::query()
+                    ->where('role', 'admin')
+                    ->where('status', 'active')
+                    ->pluck('id')
+                    ->each(fn (int $adminId) => Notification::create([
+                        'user_id' => $adminId,
+                        'type' => 'report',
+                        'title' => 'New pet report needs review',
+                        'message' => "A {$report->type} pet report for {$report->pet_name} is waiting for review.",
+                        'action_url' => "/admin/{$report->type}-reports",
+                        'data' => ['report_id' => $report->id, 'status' => $report->status],
+                        'is_read' => false,
+                    ]));
             }
 
             return response()->json([

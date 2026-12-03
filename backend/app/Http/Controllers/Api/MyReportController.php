@@ -15,6 +15,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class MyReportController extends Controller
 {
@@ -138,14 +140,48 @@ class MyReportController extends Controller
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'images' => ['nullable', 'array', 'max:5'],
             'images.*' => ['file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:5120'],
+            'keep_image_ids' => ['sometimes', 'json'],
         ]);
 
-        $updateData = array_filter($validated, function ($val) {
-            return ! is_null($val);
-        });
-        unset($updateData['images']);
+        $keepImageIds = null;
+        if (array_key_exists('keep_image_ids', $validated)) {
+            $keepImageIds = json_decode($validated['keep_image_ids'], true);
+            Validator::make(
+                ['keep_image_ids' => $keepImageIds],
+                ['keep_image_ids' => ['array'], 'keep_image_ids.*' => ['integer']],
+            )->validate();
+
+            $currentImageIds = $report->images()->pluck('id')->all();
+            if (array_diff($keepImageIds, $currentImageIds)) {
+                throw ValidationException::withMessages([
+                    'keep_image_ids' => 'The selected photos do not belong to this report.',
+                ]);
+            }
+        }
+
+        $retainedImageCount = count($keepImageIds ?? $report->images()->pluck('id')->all());
+        $newImageCount = count($request->file('images', []));
+        if ($retainedImageCount + $newImageCount > 5) {
+            throw ValidationException::withMessages([
+                'images' => 'A report can have no more than five photos.',
+            ]);
+        }
+
+        $updateData = $validated;
+        unset($updateData['images'], $updateData['keep_image_ids']);
 
         $report->update($updateData);
+
+        if ($keepImageIds !== null) {
+            $imagesToDelete = $report->images()->whereNotIn('id', $keepImageIds)->get();
+            foreach ($imagesToDelete as $image) {
+                $imagePath = parse_url($image->image_path, PHP_URL_PATH);
+                if (is_string($imagePath) && str_starts_with($imagePath, '/storage/')) {
+                    Storage::disk('public')->delete(Str::after($imagePath, '/storage/'));
+                }
+                $image->delete();
+            }
+        }
 
         // Upload new images if provided
         if ($request->hasFile('images')) {

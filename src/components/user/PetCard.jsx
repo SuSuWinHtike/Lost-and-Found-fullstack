@@ -1,26 +1,18 @@
 import React from 'react';
 import Badge from '../common/Badge';
-import { PET_IMAGE_PLACEHOLDER, useApp } from '../../context/AppContext';
-import { MapPin, Calendar, Eye, Sparkles, ChevronRight, Heart } from 'lucide-react';
+import { PET_IMAGE_PLACEHOLDER } from '../../context/AppContext';
+import { MapPin, Calendar, Eye, Sparkles, ChevronRight } from 'lucide-react';
 
 const PetCard = ({ pet, onSelect }) => {
-  const { favorites, toggleFavorite } = useApp();
-
   if (!pet) return null;
 
   const isLost = pet.reportType === 'lost';
-  const isFavorite = favorites?.includes(pet.id);
 
   const defaultFallback = PET_IMAGE_PLACEHOLDER;
 
   const mainImage = pet.images && pet.images.length > 0
     ? pet.images[0]
     : defaultFallback;
-
-  const handleFavoriteClick = (e) => {
-    e.stopPropagation();
-    toggleFavorite(pet.id);
-  };
 
   return (
     <div className="bg-white rounded-[28px] border border-stone-200/80 overflow-hidden pet-card-shadow pet-card-hover flex flex-col justify-between group">
@@ -47,18 +39,11 @@ const PetCard = ({ pet, onSelect }) => {
           <Badge type={pet.status === 'Reunited' ? 'Reunited' : pet.reportType} />
         </div>
 
-        {/* Heart Bookmark Button & Species Tag */}
-        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+        {/* Species Tag */}
+        <div className="absolute top-3.5 right-3.5 z-10">
           <span className="px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/90 backdrop-blur-md text-stone-800 shadow-sm border border-white/60">
             {pet.petType === 'Dog' ? '🐶 Dog' : '🐱 Cat'}
           </span>
-          <button
-            onClick={handleFavoriteClick}
-            className="w-8 h-8 rounded-full bg-white/90 backdrop-blur-md flex items-center justify-center text-stone-600 hover:text-rose-500 hover:bg-white shadow-sm border border-white/60 transition cursor-pointer"
-            title={isFavorite ? "Remove from saved bookmarks" : "Save to bookmarks"}
-          >
-            <Heart className={`w-4 h-4 transition-transform ${isFavorite ? 'fill-rose-500 text-rose-500 scale-110' : 'text-stone-600'}`} />
-          </button>
         </div>
 
         {/* Reward pill if available */}

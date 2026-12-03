@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CityTownship;
 use App\Models\Complaint;
+use App\Models\AdminAction;
 use App\Models\PetCategory;
 use App\Models\PetReport;
 use App\Models\StateRegion;
@@ -26,7 +27,7 @@ class AdminDashboardTest extends TestCase
             'name' => 'Kamayut Township',
         ]);
 
-        PetReport::create([
+        $report = PetReport::create([
             'user_id' => $reporter->id,
             'category_id' => $category->id,
             'type' => 'lost',
@@ -43,6 +44,12 @@ class AdminDashboardTest extends TestCase
             'user_id' => $reporter->id,
             'subject' => 'Test complaint',
             'description' => 'A test complaint for the dashboard.',
+        ]);
+        AdminAction::create([
+            'admin_id' => $admin->id,
+            'pet_report_id' => $report->id,
+            'target_user_id' => $reporter->id,
+            'action' => 'hide_post',
         ]);
 
         $response = $this->actingAs($admin)->getJson('/api/admin/dashboard-stats');
@@ -61,7 +68,13 @@ class AdminDashboardTest extends TestCase
             ->assertJsonPath('data.pet_categories.0.value', 1)
             ->assertJsonPath('data.regional_distribution.0.region', 'Yangon Region')
             ->assertJsonPath('data.regional_distribution.0.total', 1)
-            ->assertJsonPath('data.regional_distribution.0.active', 1);
+            ->assertJsonPath('data.regional_distribution.0.active', 1)
+            ->assertJsonFragment([
+                'action' => 'Pet listing hidden',
+                'target' => 'Milo',
+                'type' => 'moderation',
+            ])
+            ->assertJsonMissing(['target' => 'Bella (Siberian Husky)']);
 
         $this->assertContains([
             'month' => now()->format('M'),

@@ -13,7 +13,6 @@ import {
   Layers,
   ChevronDown,
   PawPrint,
-  Heart,
   Clock,
   Gift,
   PlusCircle
@@ -33,20 +32,31 @@ const PetReportsPage = () => {
     petReportsError,
   } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSavedReportsView = searchParams.get('saved') === '1';
 
   // Load latest real data from MySQL on mount
   useEffect(() => {
     refreshPets();
   }, [refreshPets]);
 
-  // Three Main Tabs: 'all' | 'lost' | 'found'
-  const initialTab = searchParams.get('status') || 'all';
-  const [activeTab, setActiveTab] = useState(
-    initialTab === 'lost' ? 'lost' : initialTab === 'found' ? 'found' : 'all'
+  // Quick Filter Chips State
+  const [activeQuickChip, setActiveQuickChip] = useState(
+    searchParams.get('saved') === '1'
+      ? 'favorites'
+      : ['lost', 'found'].includes(searchParams.get('status'))
+        ? searchParams.get('status')
+        : 'all'
   );
 
-  // Quick Filter Chips State: 'all' | 'dogs' | 'cats' | 'yangon' | 'mandalay' | 'reward' | 'recent' | 'favorites'
-  const [activeQuickChip, setActiveQuickChip] = useState('all');
+  useEffect(() => {
+    if (searchParams.get('saved') === '1') {
+      setActiveQuickChip('favorites');
+    } else if (['lost', 'found'].includes(searchParams.get('status'))) {
+      setActiveQuickChip(searchParams.get('status'));
+    } else {
+      setActiveQuickChip(current => current === 'favorites' ? 'all' : current);
+    }
+  }, [searchParams]);
 
   // Advanced Search & Filter State
   const [keyword, setKeyword] = useState(searchParams.get('q') || '');
@@ -97,31 +107,41 @@ const PetReportsPage = () => {
   };
 
   const handleChipClick = (chipKey) => {
-    if (activeQuickChip === chipKey) {
-      setActiveQuickChip('all');
-    } else {
-      setActiveQuickChip(chipKey);
-    }
+    const nextChip = activeQuickChip === chipKey ? 'all' : chipKey;
+    setActiveQuickChip(nextChip);
+    setSearchParams((currentParams) => {
+      const nextParams = new URLSearchParams(currentParams);
+      if (nextChip === 'favorites') {
+        nextParams.set('saved', '1');
+      } else {
+        nextParams.delete('saved');
+      }
+      if (nextChip === 'lost' || nextChip === 'found') {
+        nextParams.set('status', nextChip);
+      } else {
+        nextParams.delete('status');
+      }
+      return nextParams;
+    }, { replace: true });
   };
 
-  // Master Filter Logic incorporating Tab, Quick Chips, and Advanced Selectors
+  // Master Filter Logic incorporating Quick Chips and Advanced Selectors
   const filteredPets = useMemo(() => {
     if (!Array.isArray(pets)) return [];
     return pets.filter(pet => {
       if (!pet) return false;
-      // 1. Tab condition
-      if (activeTab === 'lost' && pet.reportType !== 'lost') return false;
-      if (activeTab === 'found' && pet.reportType !== 'found') return false;
 
-      // 2. Quick Filter Chips condition
+      // 1. Quick Filter Chips condition
       if (activeQuickChip === 'dogs' && pet.petType?.toLowerCase() !== 'dog') return false;
       if (activeQuickChip === 'cats' && pet.petType?.toLowerCase() !== 'cat') return false;
+      if (activeQuickChip === 'lost' && pet.reportType !== 'lost') return false;
+      if (activeQuickChip === 'found' && pet.reportType !== 'found') return false;
       if (activeQuickChip === 'yangon' && !pet.region?.toLowerCase().includes('yangon')) return false;
       if (activeQuickChip === 'mandalay' && !pet.region?.toLowerCase().includes('mandalay')) return false;
       if (activeQuickChip === 'reward' && !pet.reward) return false;
       if (activeQuickChip === 'favorites' && (!favorites || !favorites.includes(pet.id))) return false;
 
-      // 3. Keyword search
+      // 2. Keyword search
       if (keyword.trim()) {
         const query = keyword.toLowerCase();
         const matchName = pet.petName?.toLowerCase().includes(query);
@@ -135,12 +155,12 @@ const PetReportsPage = () => {
         }
       }
 
-      // 4. Pet Type (Cat / Dog)
+      // 3. Pet Type (Cat / Dog)
       if (selectedPetType && pet.petType?.toLowerCase() !== selectedPetType.toLowerCase()) {
         return false;
       }
 
-      // 5. Breed
+      // 4. Breed
       if (selectedBreed) {
         const cleanSelected = selectedBreed.toLowerCase().trim();
         const petBreed = (pet.breed || '').toLowerCase().trim();
@@ -149,7 +169,7 @@ const PetReportsPage = () => {
         }
       }
 
-      // 6. Colour
+      // 5. Colour
       if (selectedColour) {
         const cleanSelected = selectedColour.toLowerCase().trim();
         const petColor = `${pet.colour || ''} ${pet.color || ''} ${pet.secondaryColor || ''}`.toLowerCase().trim();
@@ -160,24 +180,24 @@ const PetReportsPage = () => {
         }
       }
 
-      // 7. Region
+      // 6. Region
       if (selectedRegion) {
         const cleanSelected = selectedRegion.toLowerCase().replace(' region', '').replace(' state', '');
         if (!pet.region?.toLowerCase().includes(cleanSelected)) return false;
       }
 
-      // 8. City
+      // 7. City
       if (selectedCity && !pet.city?.toLowerCase().includes(selectedCity.toLowerCase())) {
         return false;
       }
 
-      // 9. Township
+      // 8. Township
       if (selectedTownship) {
         const cleanTownship = selectedTownship.toLowerCase().replace(' township', '');
         if (!pet.township?.toLowerCase().includes(cleanTownship)) return false;
       }
 
-      // 10. Date
+      // 9. Date
       if (selectedDate && pet.date !== selectedDate) {
         return false;
       }
@@ -197,7 +217,6 @@ const PetReportsPage = () => {
     });
   }, [
     pets,
-    activeTab,
     activeQuickChip,
     keyword,
     selectedPetType,
@@ -219,18 +238,20 @@ const PetReportsPage = () => {
   return (
     <div className="space-y-8 pb-16">
       
-      {/* Header and 3 Tabs */}
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider mb-2">
             <PawPrint className="w-3.5 h-3.5 text-amber-600" />
-            Central Directory
+            {isSavedReportsView ? 'Saved Reports' : 'Central Directory'}
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-stone-900 tracking-tight">
-            Pet Reports
+            {isSavedReportsView ? 'Saved Pet Reports' : 'Pet Reports'}
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 mt-1 max-w-xl">
-            Browse and filter all missing and discovered cats and dogs in one unified community board.
+            {isSavedReportsView
+              ? 'Your saved pet reports, all in one place.'
+              : 'Browse and filter all missing and discovered cats and dogs in one unified community board.'}
           </p>
           <Link
             to="/user/create-report"
@@ -241,53 +262,25 @@ const PetReportsPage = () => {
           </Link>
         </div>
 
-        {/* The 3 Main Tabs: All Pets, Lost Pets, Found Pets */}
-        <div className="inline-flex p-1.5 rounded-2xl bg-stone-100 border border-stone-200/90 shadow-inner self-start md:self-auto">
-          <button
-            onClick={() => setActiveTab('all')}
-            className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'all'
-                ? 'bg-white text-stone-900 shadow-sm border border-stone-200/60'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <span>All Pets</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] ${activeTab === 'all' ? 'bg-amber-500 text-white' : 'bg-stone-200 text-stone-700'}`}>
-              {countAll}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('lost')}
-            className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'lost'
-                ? 'bg-rose-500 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <span>Lost Pets</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] ${activeTab === 'lost' ? 'bg-white text-rose-700' : 'bg-stone-200 text-stone-700'}`}>
-              {countLost}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('found')}
-            className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'found'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <span>Found Pets</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] ${activeTab === 'found' ? 'bg-white text-emerald-800' : 'bg-stone-200 text-stone-700'}`}>
-              {countFound}
-            </span>
-          </button>
-        </div>
       </div>
 
+      {isSavedReportsView && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-100 bg-white px-5 py-4 shadow-sm">
+          <p className="text-sm font-semibold text-stone-600">
+            {filteredPets.length} saved pet {filteredPets.length === 1 ? 'report' : 'reports'}
+          </p>
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="text-xs font-bold text-amber-700 hover:text-amber-800 hover:underline"
+          >
+            Browse all reports
+          </button>
+        </div>
+      )}
+
       {/* Modern Search & Quick Filter Chips Section */}
+      {!isSavedReportsView && (
       <div className="bg-white rounded-[32px] p-6 sm:p-8 shadow-xl border border-amber-100/90 pet-card-shadow space-y-6">
         
         {/* Quick Filter Chips (One-click filters requested by user!) */}
@@ -299,14 +292,13 @@ const PetReportsPage = () => {
             </span>
             {activeQuickChip !== 'all' && (
               <button
-                onClick={() => setActiveQuickChip('all')}
+                onClick={() => handleChipClick(activeQuickChip)}
                 className="text-xs font-bold text-amber-600 hover:underline"
               >
                 Clear quick filter
               </button>
             )}
           </div>
-
           <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
             {/* All */}
             <button
@@ -317,7 +309,7 @@ const PetReportsPage = () => {
                   : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
               }`}
             >
-              <span>✨ All Reports</span>
+              <span>✨ All Reports ({countAll})</span>
             </button>
 
             {/* Dogs */}
@@ -342,6 +334,30 @@ const PetReportsPage = () => {
               }`}
             >
               <span>🐱 Cats Only</span>
+            </button>
+
+            {/* Lost Pets */}
+            <button
+              onClick={() => handleChipClick('lost')}
+              className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                activeQuickChip === 'lost'
+                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/25 scale-102'
+                  : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+              }`}
+            >
+              <span>Lost Pets ({countLost})</span>
+            </button>
+
+            {/* Found Pets */}
+            <button
+              onClick={() => handleChipClick('found')}
+              className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                activeQuickChip === 'found'
+                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/25 scale-102'
+                  : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+              }`}
+            >
+              <span>Found Pets ({countFound})</span>
             </button>
 
             {/* Yangon */}
@@ -383,18 +399,6 @@ const PetReportsPage = () => {
               <span>Has Reward</span>
             </button>
 
-            {/* Saved Bookmarks */}
-            <button
-              onClick={() => handleChipClick('favorites')}
-              className={`px-4 py-2 rounded-full text-xs font-black transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
-                activeQuickChip === 'favorites'
-                  ? 'bg-rose-500 text-white shadow-md shadow-rose-500/25 scale-102'
-                  : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-              <span>Saved Bookmarks ({favorites?.length || 0})</span>
-            </button>
           </div>
         </div>
 
@@ -519,6 +523,7 @@ const PetReportsPage = () => {
         </div>
 
       </div>
+      )}
 
       {/* Pet Cards Grid */}
       {petReportsError && (
@@ -552,28 +557,33 @@ const PetReportsPage = () => {
             <Search className="w-8 h-8" />
           </div>
           <h3 className="text-xl font-black text-stone-900">
-            No pet reports found
+            {isSavedReportsView ? 'No saved reports yet' : 'No pet reports found'}
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed font-medium">
-            {pets.length === 0
-              ? 'No pet reports have been posted yet.'
-              : 'Try adjusting your search keywords, clicking another quick filter chip, or clearing all filters.'}
+            {isSavedReportsView
+              ? 'Save pet reports from the directory and they will appear here.'
+              : pets.length === 0
+                ? 'No pet reports have been posted yet.'
+                : 'Try adjusting your search keywords, clicking another quick filter chip, or clearing all filters.'}
           </p>
-          {pets.length === 0 && (
+          {(pets.length === 0 || isSavedReportsView) && (
             <Link
-              to="/user/create-report"
+              to={isSavedReportsView ? '/user/pet-reports' : '/user/create-report'}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-xs font-extrabold text-white transition hover:bg-amber-600"
             >
-              <PlusCircle className="h-4 w-4" />
-              Create the First Report
+              {isSavedReportsView
+                ? 'Browse Pet Reports'
+                : <><PlusCircle className="h-4 w-4" /> Create the First Report</>}
             </Link>
           )}
-          <button
-            onClick={handleClearFilters}
-            className="px-6 py-3 rounded-full bg-amber-500 text-white font-black text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20 cursor-pointer"
-          >
-            Clear All Filters
-          </button>
+          {!isSavedReportsView && (
+            <button
+              onClick={handleClearFilters}
+              className="px-6 py-3 rounded-full bg-amber-500 text-white font-black text-xs hover:bg-amber-600 transition shadow-md shadow-amber-500/20 cursor-pointer"
+            >
+              Clear All Filters
+            </button>
+          )}
         </div>
       )}
 

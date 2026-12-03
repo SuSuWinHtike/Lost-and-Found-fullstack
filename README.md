@@ -7,15 +7,13 @@
 
 > **Final Year Project Repository:** [https://github.com/SuSuWinHtike/Lost-and-Found.git](https://github.com/SuSuWinHtike/Lost-and-Found.git)  
 > **Author & Project Lead:** Su Su Win Htike  
-> **Project Scope:** Frontend Engineering UI for Community Lost & Found Pet Reunification Platform  
+> **Project Scope:** Community Lost & Found Pet Reunification Platform with a React frontend and Laravel API.
 
 ---
 
 ## 📖 About The Project
 
-**PetLove** is a modern, responsive, and community-centered lost and found pet web platform designed to reunite lost cats and dogs with their families. Built with a soothing, pet-friendly color scheme (warm cream, soft honey-amber, and rich espresso), the platform provides dedicated experiences for **Public Visitors**, **Registered Pet Owners & Finders**, and **System Administrators**.
-
-The project is an **autonomous client-side single page application (SPA)** with in-memory state management, requiring **no backend or database server** to run.
+**PetLove** is a modern, responsive, and community-centered lost and found pet web platform designed to reunite lost cats and dogs with their families. Built with a soothing, pet-friendly color scheme (warm cream, soft honey-amber, and rich espresso), the platform provides dedicated experiences for **Public Visitors**, **Registered Pet Owners & Finders**, and **System Administrators**. The React frontend uses the Laravel API in `backend/` for reports, accounts, and platform data.
 
 ---
 
@@ -73,6 +71,7 @@ For the complete, university-standard specification document covering all module
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (version 18+ or 20+ recommended)
 - `npm`
+- PHP 8.2+ and Composer
 
 ### Installation & Run
 
@@ -82,18 +81,29 @@ For the complete, university-standard specification document covering all module
    cd Lost-and-Found
    ```
 
-2. **Install dependencies:**
+2. **Install frontend dependencies and configure the API URL:**
    ```bash
    npm install
+   copy .env.example .env
    ```
+   `VITE_API_BASE_URL` must point to this project's Laravel API and include `/api`.
 
-3. **Start the local development server:**
+3. **Start the Laravel backend** in a separate terminal:
+   ```bash
+   cd backend
+   composer install
+   php artisan migrate --seed
+   php artisan serve --host=127.0.0.1 --port=8000
+   ```
+   If port 8000 is already serving another application, use port 8001 and set `VITE_API_BASE_URL=http://127.0.0.1:8001/api` in the root `.env`.
+
+4. **Start the frontend** in another terminal from the repository root:
    ```bash
    npm run dev
    ```
    Open your browser and navigate to `http://localhost:5173`.
 
-4. **Build for production:**
+5. **Build for production:**
    ```bash
    npm run build
    ```

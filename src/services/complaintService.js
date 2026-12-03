@@ -6,6 +6,11 @@ export const complaintService = {
     return response.data;
   },
 
+  async getWarningDetails(id) {
+    const response = await api.get(`/user/warnings/${id}`);
+    return response.data.data;
+  },
+
   async getAdminComplaints(params = {}) {
     const response = await api.get('/admin/complaints', { params });
     return response.data;

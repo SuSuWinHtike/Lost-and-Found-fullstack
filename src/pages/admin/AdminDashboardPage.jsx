@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import dashboardService from '../../services/dashboardService';
 import Badge from '../../components/common/Badge';
 import PetDetailModal from '../../components/user/PetDetailModal';
 import {
@@ -11,7 +12,6 @@ import {
   AlertTriangle,
   Clock,
   ShieldCheck,
-  Megaphone,
   ArrowRight,
   PawPrint,
   Eye,
@@ -43,7 +43,6 @@ const AdminDashboardPage = () => {
     users,
     pets,
     complaints,
-    announcements,
     approveReport,
     rejectReport,
     deletePet,
@@ -53,6 +52,34 @@ const AdminDashboardPage = () => {
 
   const [moderationTab, setModerationTab] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
   const [searchTerm, setSearchTerm] = useState('');
+  const [monthlyData, setMonthlyData] = useState([]);
+  const [monthlyDataError, setMonthlyDataError] = useState('');
+  const [recentActivities, setRecentActivities] = useState([]);
+  const [activityError, setActivityError] = useState('');
+  const [activityLoading, setActivityLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    dashboardService.getAdminDashboardStats()
+      .then((stats) => {
+        if (active) {
+          setMonthlyData(stats.monthly_activity || []);
+          setRecentActivities(stats.recent_activities || []);
+          setActivityLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMonthlyDataError('Monthly report data could not be loaded.');
+          setActivityError('Recent activity could not be loaded.');
+          setActivityLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const totalUsers = users.length;
   const totalLost = pets.filter(p => p.reportType === 'lost').length;
@@ -79,28 +106,10 @@ const AdminDashboardPage = () => {
     return true;
   });
 
-  // Chart data: Monthly trends
-  const monthlyData = [
-    { month: 'Oct', Lost: 12, Found: 8, Reunited: 6 },
-    { month: 'Nov', Lost: 18, Found: 14, Reunited: 10 },
-    { month: 'Dec', Lost: 24, Found: 19, Reunited: 15 },
-    { month: 'Jan', Lost: 19, Found: 22, Reunited: 17 },
-    { month: 'Feb', Lost: 28, Found: 25, Reunited: 22 },
-    { month: 'Mar', Lost: 34, Found: 29, Reunited: 27 },
-  ];
-
   // Chart data: Pet Types
   const petTypeData = [
     { name: 'Dogs', value: pets.filter(p => p.petType === 'Dog').length || 1, color: '#F59E0B' },
     { name: 'Cats', value: pets.filter(p => p.petType === 'Cat').length || 1, color: '#EA580C' },
-  ];
-
-  const recentActivities = [
-    { id: 1, action: 'New pet report submitted', target: 'Bella (Siberian Husky)', time: '10 mins ago', type: 'report' },
-    { id: 2, action: 'User registered', target: 'Nilar Win (nilarwin@gmail.com)', time: '25 mins ago', type: 'user' },
-    { id: 3, action: 'Report approved by Admin', target: 'Mochi (British Shorthair)', time: '1 hour ago', type: 'approval' },
-    { id: 4, action: 'Complaint filed', target: 'Spam Message Solicitation', time: '3 hours ago', type: 'complaint' },
-    { id: 5, action: 'Reunification celebrated 🎉', target: 'Found Fluffy Corgi', time: 'Yesterday', type: 'reunion' },
   ];
 
   return (
@@ -430,26 +439,32 @@ const AdminDashboardPage = () => {
           </div>
 
           <div className="h-72 w-full pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '12px',
-                    border: '1px solid #fed7aa',
-                    fontSize: '12px',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
-                  }}
-                />
-                <Legend />
-                <Bar dataKey="Lost" fill="#f43f5e" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="Found" fill="#10b981" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="Reunited" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {monthlyDataError ? (
+              <div role="alert" className="flex h-full items-center justify-center text-sm text-rose-600">
+                {monthlyDataError}
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+                  <YAxis stroke="#94a3b8" fontSize={12} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: '12px',
+                      border: '1px solid #fed7aa',
+                      fontSize: '12px',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
+                    }}
+                  />
+                  <Legend />
+                  <Bar dataKey="Lost" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="Found" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="Reunited" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -512,18 +527,37 @@ const AdminDashboardPage = () => {
           </div>
         </div>
 
-        <div className="divide-y divide-stone-100">
-          {recentActivities.map(act => (
-            <div key={act.id} className="py-3 flex items-center justify-between gap-4 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                <span className="font-bold text-stone-800">{act.action}:</span>
-                <span className="text-stone-600 font-semibold">{act.target}</span>
-              </div>
-              <span className="text-[11px] text-stone-400 flex-shrink-0">{act.time}</span>
-            </div>
-          ))}
-        </div>
+        {activityError ? (
+          <p role="alert" className="py-6 text-center text-sm text-rose-600">{activityError}</p>
+        ) : activityLoading ? (
+          <p className="py-6 text-center text-sm text-stone-400">Loading recent activity...</p>
+        ) : recentActivities.length > 0 ? (
+          <div className="divide-y divide-stone-100">
+            {recentActivities.map(act => {
+              const dotColor = {
+                report: 'bg-amber-500',
+                user: 'bg-blue-500',
+                approval: 'bg-emerald-500',
+                complaint: 'bg-rose-500',
+                reunion: 'bg-purple-500',
+                moderation: 'bg-orange-500',
+              }[act.type] || 'bg-stone-400';
+
+              return (
+                <div key={act.id} className="py-3 flex items-center justify-between gap-4 text-xs">
+                  <div className="flex items-center gap-3">
+                    <span className={`w-2 h-2 rounded-full ${dotColor}`}></span>
+                    <span className="font-bold text-stone-800">{act.action}:</span>
+                    <span className="text-stone-600 font-semibold">{act.target}</span>
+                  </div>
+                  <span className="text-[11px] text-stone-400 flex-shrink-0">{act.time}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="py-6 text-center text-sm text-stone-400">No recent activity has been recorded.</p>
+        )}
       </div>
 
       {/* Pet Detail Modal for Live Admin Review */}

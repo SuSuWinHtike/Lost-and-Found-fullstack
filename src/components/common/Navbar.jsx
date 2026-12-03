@@ -11,6 +11,7 @@ import {
   Bell,
   Users2,
   FileText,
+  Heart,
   User,
   LayoutDashboard,
   LogOut,
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 
 const Navbar = () => {
-  const { currentUser, currentRole, notifications, conversations, markNotificationRead, markAllNotificationsRead, switchRole, logout } = useApp();
+  const { currentUser, currentRole, favorites = [], notifications, markNotificationRead, markAllNotificationsRead, switchRole, logout } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -36,7 +37,9 @@ const Navbar = () => {
   const location = useLocation();
 
   const unreadNotifs = notifications.filter(n => !n.read).length;
-  const unreadMessages = conversations.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
+  const isAdmin = currentRole === 'admin' || currentUser?.role === 'admin';
+  const dashboardPath = isAdmin ? '/admin/dashboard' : '/user/dashboard';
+  const dashboardLabel = isAdmin ? 'Admin Dashboard' : 'User Dashboard';
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -61,8 +64,8 @@ const Navbar = () => {
   const loggedInLinks = [
     { name: 'Home', path: '/', icon: Home },
     { name: 'Pet Reports', path: '/user/pet-reports', icon: Search },
-    { name: 'Possible Matches', path: '/user/matches', icon: GitCompare, badge: 2 },
-    { name: 'Messages', path: '/user/messages', icon: MessageSquare, badge: unreadMessages },
+    { name: 'Possible Matches', path: '/user/matches', icon: GitCompare },
+    { name: 'Messages', path: '/user/messages', icon: MessageSquare },
   ];
 
   // When guest
@@ -237,7 +240,7 @@ const Navbar = () => {
                         {currentUser?.name || 'Kyaw Zin Htet'}
                       </div>
                       <div className="text-[10px] text-amber-700 font-semibold leading-none mt-1">
-                        Caretaker
+                      {isAdmin ? 'Administrator' : 'Caretaker'}
                       </div>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 text-stone-400 hidden sm:block" />
@@ -259,12 +262,12 @@ const Navbar = () => {
                       <div className="space-y-1">
                         {/* 1. User Dashboard (Moved to profile pop-up as requested!) */}
                         <Link
-                          to="/user/dashboard"
+                          to={dashboardPath}
                           onClick={() => setProfileDropdownOpen(false)}
                           className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-stone-700 hover:bg-amber-50 hover:text-amber-900 font-bold transition group"
                         >
                           <LayoutDashboard className="w-4 h-4 text-stone-400 group-hover:text-amber-600" />
-                          <span>User Dashboard</span>
+                          <span>{dashboardLabel}</span>
                         </Link>
 
                         {/* 2. My Reports (Moved to profile pop-up as requested!) */}
@@ -276,6 +279,17 @@ const Navbar = () => {
                           <FileText className="w-4 h-4 text-stone-400 group-hover:text-amber-600" />
                           <span>My Submitted Reports</span>
                         </Link>
+
+                        {!isAdmin && (
+                          <Link
+                            to="/user/pet-reports?saved=1"
+                            onClick={() => setProfileDropdownOpen(false)}
+                            className="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-stone-700 hover:bg-amber-50 hover:text-amber-900 font-bold transition group"
+                          >
+                            <Heart className="w-4 h-4 text-stone-400 group-hover:text-rose-500" />
+                            <span>Saved Bookmarks ({favorites.length})</span>
+                          </Link>
+                        )}
 
                         {/* 3. Profile Settings */}
                         <Link
@@ -361,11 +375,11 @@ const Navbar = () => {
           {currentUser ? (
             <div className="pt-3 border-t border-stone-100 space-y-1">
               <Link
-                to="/user/dashboard"
+                to={dashboardPath}
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-stone-700"
               >
-                <LayoutDashboard className="w-4 h-4 text-stone-400" /> User Dashboard
+                <LayoutDashboard className="w-4 h-4 text-stone-400" /> {dashboardLabel}
               </Link>
               <Link
                 to="/user/my-reports"
@@ -374,6 +388,15 @@ const Navbar = () => {
               >
                 <FileText className="w-4 h-4 text-stone-400" /> My Submitted Reports
               </Link>
+              {!isAdmin && (
+                <Link
+                  to="/user/pet-reports?saved=1"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-stone-700"
+                >
+                  <Heart className="w-4 h-4 text-rose-500" /> Saved Bookmarks ({favorites.length})
+                </Link>
+              )}
               <Link
                 to="/user/profile"
                 onClick={() => setMobileMenuOpen(false)}

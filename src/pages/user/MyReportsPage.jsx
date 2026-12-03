@@ -149,18 +149,23 @@ const MyReportsPage = () => {
     setUserName(pet.userName || currentUser?.name || 'Pet Caretaker');
     setUserPhone(pet.userPhone || currentUser?.phone || '09-450-123-789');
     setUserEmail(pet.userEmail || currentUser?.email || '');
-    setExistingImages(Array.isArray(pet.images) ? pet.images : []);
+    setExistingImages(Array.isArray(pet.imageRecords)
+      ? pet.imageRecords
+      : (Array.isArray(pet.images) ? pet.images.map(url => ({ url })) : []));
     setNewImages([]);
     setNewRawFiles([]);
   };
 
   const handleImageUpload = (e) => {
     const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      setNewRawFiles(prev => [...prev, ...files].slice(0, 4));
-      const newUrls = files.map(file => URL.createObjectURL(file));
-      setNewImages(prev => [...prev, ...newUrls].slice(0, 4));
+    const remainingSlots = Math.max(0, 5 - existingImages.length - newRawFiles.length);
+    const acceptedFiles = files.slice(0, remainingSlots);
+    if (acceptedFiles.length > 0) {
+      setNewRawFiles(prev => [...prev, ...acceptedFiles]);
+      const newUrls = acceptedFiles.map(file => URL.createObjectURL(file));
+      setNewImages(prev => [...prev, ...newUrls]);
     }
+    e.target.value = '';
   };
 
   const removeExistingImage = (index) => {
@@ -187,7 +192,6 @@ const MyReportsPage = () => {
       formData.append('type', reportType);
       formData.append('pet_name', petName.trim() || (reportType === 'found' ? `Found ${petType}` : 'Missing Pet'));
       formData.append('pet_type', petType);
-      formData.append('category_id', petType.toLowerCase() === 'cat' ? 2 : 1);
 
       const foundBreed = breeds.find(b => b.name === breed);
       if (foundBreed?.id) formData.append('breed_id', foundBreed.id);
@@ -197,7 +201,7 @@ const MyReportsPage = () => {
       if (foundColor?.id) formData.append('color_id', foundColor.id);
       formData.append('colour', colour);
       formData.append('color', colour);
-      if (secondaryColour.trim()) formData.append('secondary_color', secondaryColour.trim());
+      formData.append('secondary_color', secondaryColour.trim());
 
       formData.append('gender', gender.toLowerCase());
       formData.append('age', age.trim() || 'Unknown');
@@ -212,10 +216,10 @@ const MyReportsPage = () => {
       formData.append('last_seen_or_found_location', exactLocation.trim());
       formData.append('description', description.trim());
 
-      if (appearance.trim()) formData.append('physical_condition', appearance.trim());
-      if (holdingLocation.trim() && reportType === 'found') formData.append('safe_holding_location', holdingLocation.trim());
-      if (collar.trim()) formData.append('collar_description', collar.trim());
-      if (microchipped && microchipId.trim()) formData.append('microchip_id', microchipId.trim());
+      formData.append('physical_condition', appearance.trim());
+      formData.append('safe_holding_location', reportType === 'found' ? holdingLocation.trim() : '');
+      formData.append('collar_description', collar.trim());
+      formData.append('microchip_id', microchipped ? microchipId.trim() : '');
       if (reward.trim() && reportType === 'lost') {
         formData.append('reward_amount', `${reward.trim()} MMK`);
       } else {
@@ -224,6 +228,9 @@ const MyReportsPage = () => {
 
       formData.append('contact_name', userName.trim());
       formData.append('contact_phone', userPhone.trim());
+      if (existingImages.every(image => Number.isInteger(image.id))) {
+        formData.append('keep_image_ids', JSON.stringify(existingImages.map(image => image.id)));
+      }
 
       newRawFiles.forEach((file) => {
         formData.append('images[]', file);
@@ -234,6 +241,10 @@ const MyReportsPage = () => {
       loadMyReports();
     } catch (err) {
       console.error('Failed to update report:', err);
+      const validationMessage = err.response?.data?.errors
+        ? Object.values(err.response.data.errors)[0]?.[0]
+        : null;
+      addToast(validationMessage || err.response?.data?.message || err.message || 'Could not update this report.', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -347,12 +358,13 @@ const MyReportsPage = () => {
                     }}
                   />
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-extrabold text-base text-stone-900">
                         {pet.petName}
                       </h3>
                       <Badge type={pet.reportType} />
                       <Badge type={pet.status} />
+                      {pet.isHidden && <Badge type="Hidden" />}
                       <span className="text-xs font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md">
                         {pet.petType}
                       </span>
@@ -643,9 +655,9 @@ const MyReportsPage = () => {
 
                 <div className="flex flex-wrap items-center gap-4">
                   {/* Existing Photos */}
-                  {existingImages.map((img, idx) => (
+                  {existingImages.map((image, idx) => (
                     <div key={`existing-${idx}`} className="relative w-28 h-28 rounded-2xl overflow-hidden border-2 border-stone-200 shadow-sm group">
-                      <img src={img} alt="Current pet" className="w-full h-full object-cover" />
+                      <img src={image.url} alt="Current pet" className="w-full h-full object-cover" />
                       <button
                         type="button"
                         onClick={() => removeExistingImage(idx)}
@@ -922,12 +934,12 @@ const MyReportsPage = () => {
 
                   <div>
                     <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
-                      Email Address
+                      Account Email (read-only)
                     </label>
                     <input
                       type="email"
                       value={userEmail}
-                      onChange={(e) => setUserEmail(e.target.value)}
+                      readOnly
                       className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none"
                     />
                   </div>

@@ -6,6 +6,7 @@ import Badge from '../../components/common/Badge';
 import {
   MessageSquare,
   Send,
+  Check,
   User,
   Phone,
   Search,
@@ -22,6 +23,20 @@ import {
   X,
   Trash2
 } from 'lucide-react';
+
+const formatMessage = (message, currentUserId) => ({
+  id: message.id,
+  senderId: message.sender_id,
+  senderName: message.sender_id === currentUserId ? 'Me' : 'Participant',
+  text: message.message_text,
+  timestamp: new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  isMe: message.sender_id === currentUserId,
+  status: message.read_at || message.is_read
+    ? 'Seen'
+    : message.delivered_at
+      ? 'Delivered'
+      : 'Sent',
+});
 
 const MessagesPage = () => {
   const { pets = [], setSelectedPetForModal, currentUser, addToast } = useApp();
@@ -160,14 +175,7 @@ const MessagesPage = () => {
     messageService.getMessages(activeConvId)
       .then(res => {
         if (res && res.data) {
-          setActiveMessages(res.data.map(m => ({
-            id: m.id,
-            senderId: m.sender_id,
-            senderName: m.sender_id === currentUser?.id ? 'Me' : 'Participant',
-            text: m.message_text,
-            timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            isMe: m.sender_id === currentUser?.id,
-          })));
+          setActiveMessages(res.data.map(message => formatMessage(message, currentUser?.id)));
           setTimeout(scrollToBottom, 100);
         }
       })
@@ -179,14 +187,7 @@ const MessagesPage = () => {
       messageService.getMessages(activeConvId)
         .then(res => {
           if (res && res.data) {
-            setActiveMessages(res.data.map(m => ({
-              id: m.id,
-              senderId: m.sender_id,
-              senderName: m.sender_id === currentUser?.id ? 'Me' : 'Participant',
-              text: m.message_text,
-              timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              isMe: m.sender_id === currentUser?.id,
-            })));
+            setActiveMessages(res.data.map(message => formatMessage(message, currentUser?.id)));
           }
         })
         .catch(() => {});
@@ -213,6 +214,7 @@ const MessagesPage = () => {
         text: msg.message_text || textToSend,
         timestamp: 'Just now',
         isMe: true,
+        status: 'Sent',
       }]);
       setTimeout(scrollToBottom, 50);
 
@@ -504,7 +506,14 @@ const MessagesPage = () => {
                     </div>
                     <div className="flex items-center gap-1 mt-1 text-[10px] text-stone-400">
                       <span>{msg.timestamp}</span>
-                      {msg.isMe && <CheckCheck className="w-3 h-3 text-amber-600" />}
+                      {msg.isMe && (
+                        <>
+                          <span>{msg.status}</span>
+                          {msg.status === 'Sent'
+                            ? <Check className="w-3 h-3 text-stone-400" />
+                            : <CheckCheck className={`w-3 h-3 ${msg.status === 'Seen' ? 'text-sky-500' : 'text-stone-400'}`} />}
+                        </>
+                      )}
                     </div>
                   </div>
                 ))

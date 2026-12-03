@@ -17,18 +17,15 @@ import {
 } from 'lucide-react';
 
 const UserSidebar = ({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) => {
-  const { notifications, conversations, switchRole } = useApp();
+  const { notifications, switchRole } = useApp();
   const navigate = useNavigate();
 
   const unreadNotifs = notifications.filter(n => !n.read).length;
-  const unreadMessages = conversations.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
 
   const navItems = [
     { name: 'Dashboard', path: '/user/dashboard', icon: LayoutDashboard },
     { name: 'Pet Reports', path: '/user/pet-reports', icon: FileSearch, badge: 'All/Lost/Found' },
     { name: 'Create Report', path: '/user/create-report', icon: PlusCircle, highlight: true },
-    { name: 'Possible Matches', path: '/user/matches', icon: GitCompare, badgeCount: 2 },
-    { name: 'Messages', path: '/user/messages', icon: MessageSquare, badgeCount: unreadMessages },
     { name: 'Notifications', path: '/user/notifications', icon: Bell, badgeCount: unreadNotifs },
     { name: 'Profile', path: '/user/profile', icon: User },
   ];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminAction;
 use App\Models\CityTownship;
 use App\Models\Notification;
 use App\Models\PetReport;
@@ -18,6 +19,10 @@ class AdminController extends Controller
      */
     public function updateReportStatus(Request $request, int $id): JsonResponse
     {
+        if (! $request->user()->isAdmin()) {
+            return response()->json(['status' => 'error', 'message' => 'Administrator access is required.'], 403);
+        }
+
         $request->validate([
             'status' => 'required|in:approved,rejected,pending,reunited',
             'rejection_reason' => 'nullable|string|max:500',
@@ -32,6 +37,16 @@ class AdminController extends Controller
         }
 
         $report->save();
+
+        if ($oldStatus !== $report->status) {
+            AdminAction::create([
+                'admin_id' => $request->user()->id,
+                'pet_report_id' => $report->id,
+                'target_user_id' => $report->user_id,
+                'action' => 'status_'.$report->status,
+                'metadata' => ['previous_status' => $oldStatus, 'status' => $report->status],
+            ]);
+        }
 
         // Create notification for pet owner
         if ($report->user_id) {
@@ -66,11 +81,21 @@ class AdminController extends Controller
     /**
      * Admin delete any pet report.
      */
-    public function deleteReport(int $id): JsonResponse
+    public function deleteReport(Request $request, int $id): JsonResponse
     {
+        if (! $request->user()->isAdmin()) {
+            return response()->json(['status' => 'error', 'message' => 'Administrator access is required.'], 403);
+        }
+
         $report = PetReport::findOrFail($id);
         $petName = $report->pet_name ?: 'Unnamed Pet';
         $report->delete();
+        AdminAction::create([
+            'admin_id' => $request->user()->id,
+            'pet_report_id' => $report->id,
+            'target_user_id' => $report->user_id,
+            'action' => 'remove_post',
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -83,6 +108,10 @@ class AdminController extends Controller
      */
     public function updateUserRole(Request $request, int $id): JsonResponse
     {
+        if (! $request->user()->isAdmin()) {
+            return response()->json(['status' => 'error', 'message' => 'Administrator access is required.'], 403);
+        }
+
         $request->validate([
             'role' => 'required|in:user,admin',
         ]);
@@ -90,6 +119,12 @@ class AdminController extends Controller
         $user = User::findOrFail($id);
         $user->role = $request->role;
         $user->save();
+        AdminAction::create([
+            'admin_id' => $request->user()->id,
+            'target_user_id' => $user->id,
+            'action' => 'update_user_role',
+            'metadata' => ['role' => $user->role],
+        ]);
 
         return response()->json([
             'status' => 'success',

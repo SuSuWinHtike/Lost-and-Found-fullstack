@@ -6,14 +6,15 @@ import locationService from '../services/locationService';
 import sightingService from '../services/sightingService';
 import messageService from '../services/messageService';
 import notificationService from '../services/notificationService';
+import announcementService from '../services/announcementService';
+import taxonomyService from '../services/taxonomyService';
 import dashboardService from '../services/dashboardService';
+import favoriteService from '../services/favoriteService';
 
 import { initialPets } from '../data/mockPets';
 import { initialNotifications } from '../data/mockNotifications';
 import { initialConversations } from '../data/mockMessages';
-import { initialSightings, initialAnnouncements, initialComplaints } from '../data/mockSightings';
-import { initialLocations } from '../data/mockLocations';
-import { initialPetTypes, initialBreeds, initialColours } from '../data/mockCategories';
+import { initialSightings, initialComplaints } from '../data/mockSightings';
 import { initialUsers } from '../data/mockUsers';
 
 const AppContext = createContext();
@@ -24,15 +25,18 @@ export const DEFAULT_PET_IMAGE = PET_IMAGE_PLACEHOLDER;
 // Helper to format backend pet report into frontend card structure
 export const formatPetForFrontend = (report) => {
   if (!report) return null;
-  const images = (Array.isArray(report.images) && report.images.length > 0)
-    ? report.images.map(img => {
-        if (!img) return 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
-        const path = typeof img === 'string' ? img : (img.image_path || '');
-        if (typeof path === 'string' && path.startsWith('/storage')) {
-          return 'http://127.0.0.1:8000' + path;
-        }
-        return path || 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80';
-      }).filter(Boolean)
+  const imageRecords = (Array.isArray(report.images) ? report.images : [])
+    .map(img => {
+      if (!img) return null;
+      const path = typeof img === 'string' ? img : (img.image_path || '');
+      const url = typeof path === 'string' && path.startsWith('/storage')
+        ? `http://127.0.0.1:8000${path}`
+        : path;
+      return url ? { id: typeof img === 'object' ? img.id : undefined, url } : null;
+    })
+    .filter(Boolean);
+  const images = imageRecords.length > 0
+    ? imageRecords.map(image => image.url)
     : [
         (report.category?.name?.toLowerCase() === 'cat' || report.petType === 'Cat')
           ? 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=800&q=80'
@@ -47,10 +51,12 @@ export const formatPetForFrontend = (report) => {
   const dateVal = report.event_date ? (typeof report.event_date === 'string' ? report.event_date.split('T')[0] : report.event_date) : (report.date || '2026-11-11');
   const timeVal = report.event_time || report.time || '12:00';
   const genderVal = report.gender ? (report.gender.charAt(0).toUpperCase() + report.gender.slice(1).toLowerCase()) : 'Unknown';
+  const ownerId = report.user?.id ?? report.user_id ?? report.owner?.id ?? report.userId ?? null;
 
   return {
     id: report.id,
     rawId: report.id,
+    userId: ownerId,
     petName: report.pet_name || (report.type === 'found' ? 'Found Pet' : 'Missing Pet'),
     reportType: report.type || report.reportType || 'lost',
     // Both aliases supported for seamless UI rendering
@@ -88,16 +94,18 @@ export const formatPetForFrontend = (report) => {
       return 'Approved';
     })(),
     images,
+    imageRecords,
     userName: report.contact_name || report.user?.name || report.userName || 'Pet Caretaker',
     userPhone: report.contact_phone || report.user?.phone || report.userPhone || '09-450-123-789',
     userEmail: report.user?.email || report.userEmail || '',
     owner: {
-      id: report.user?.id || 'u1',
+      id: ownerId,
       name: report.contact_name || report.user?.name || 'Pet Caretaker',
       phone: report.contact_phone || report.user?.phone || '09-450-123-789',
       avatar: report.user?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
     },
     is_favorited: !!report.is_favorited,
+    isHidden: !!report.is_hidden,
   };
 };
 
@@ -116,21 +124,21 @@ export const AppProvider = ({ children }) => {
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [conversations, setConversations] = useState(initialConversations);
   const [sightings, setSightings] = useState(initialSightings);
-  const [announcements, setAnnouncements] = useState(initialAnnouncements);
+  const [announcements, setAnnouncements] = useState([]);
   const [complaints, setComplaints] = useState(initialComplaints);
 
   // Categories & locations
-  const [petTypes, setPetTypes] = useState(initialPetTypes);
-  const [breeds, setBreeds] = useState(initialBreeds);
-  const [colours, setColours] = useState(initialColours);
-  const [locations, setLocations] = useState(initialLocations);
+  const [petTypes, setPetTypes] = useState([]);
+  const [breeds, setBreeds] = useState([]);
+  const [colours, setColours] = useState([]);
+  const [locations, setLocations] = useState([]);
 
   // Global modals
   const [selectedPetForModal, setSelectedPetForModal] = useState(null);
   const [selectedSightingPet, setSelectedSightingPet] = useState(null);
 
   // Favorites
-  const [favorites, setFavorites] = useState(['p1']);
+  const [favorites, setFavorites] = useState([]);
 
   // Loading indicator for background API calls
   const [loading, setLoading] = useState(false);
@@ -165,38 +173,54 @@ export const AppProvider = ({ children }) => {
 
   // 2. Fetch real metadata (locations, categories, colors)
   const refreshMetadata = useCallback(async () => {
-    try {
-      const [locs, cats, cols] = await Promise.all([
-        locationService.getLocations(),
-        locationService.getCategories(),
-        locationService.getColors(),
-      ]);
+    const [locs, cats, cols] = await Promise.all([
+      locationService.getLocations(),
+      locationService.getCategories(),
+      locationService.getColors(),
+    ]);
 
-      if (locs && locs.length > 0) {
-        setLocations(locs.map(l => ({
-          id: l.id,
-          region: l.name,
-          cities: [{ cityName: l.name, townships: l.townships?.map(t => t.name) || [] }]
-        })));
-      }
+    setLocations(locs.map(location => ({
+      id: location.id,
+      region: location.name,
+      cities: [{ cityName: location.name, townships: location.townships?.map(township => township.name) || [] }],
+    })));
+    setPetTypes(cats.map(category => ({ id: category.id, name: category.name, icon: category.slug })));
+    setBreeds(cats.flatMap(category => (category.breeds || []).map(breed => ({
+      id: breed.id,
+      categoryId: category.id,
+      petType: category.name,
+      name: breed.name,
+    }))));
+    setColours(cols.map(colour => ({
+      id: colour.id,
+      name: colour.name,
+      hex: colour.hex_code || '#D97706',
+    })));
+  }, []);
 
-      if (cats && cats.length > 0) {
-        setPetTypes(cats.map(c => ({ id: c.id, name: c.name, icon: c.slug })));
-        const allBreeds = [];
-        cats.forEach(c => {
-          c.breeds?.forEach(b => {
-            allBreeds.push({ id: b.id, petType: c.name, name: b.name });
-          });
-        });
-        if (allBreeds.length > 0) setBreeds(allBreeds);
-      }
+  const refreshTaxonomies = useCallback(async () => {
+    const data = await taxonomyService.getAdminTaxonomies();
+    const categories = data.categories.map(category => ({
+      id: category.id,
+      name: category.name,
+      icon: category.slug,
+    }));
+    const taxonomyBreeds = data.categories.flatMap(category => (category.breeds || []).map(breed => ({
+      id: breed.id,
+      categoryId: category.id,
+      petType: category.name,
+      name: breed.name,
+    })));
+    const taxonomyColours = data.colors.map(colour => ({
+      id: colour.id,
+      name: colour.name,
+      hex: colour.hex_code || '#D97706',
+    }));
 
-      if (cols && cols.length > 0) {
-        setColours(cols.map(c => ({ id: c.id, name: c.name, hex: c.hex_code || '#D97706' })));
-      }
-    } catch {
-      // Keep initial fallback values
-    }
+    setPetTypes(categories);
+    setBreeds(taxonomyBreeds);
+    setColours(taxonomyColours);
+    return { petTypes: categories, breeds: taxonomyBreeds, colours: taxonomyColours };
   }, []);
 
   // 3. Fetch user notifications
@@ -211,9 +235,14 @@ export const AppProvider = ({ children }) => {
           type: n.type,
           title: n.title,
           message: n.message,
+          data: n.data || {},
           timestamp: new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           read: !!n.is_read,
-          link: n.action_url || '/user/notifications',
+          link: n.title === 'Account warning'
+            && Number.isInteger(Number(n.data?.complaint_id))
+            && Number(n.data?.complaint_id) > 0
+            ? `/user/warnings/${n.data.complaint_id}`
+            : n.action_url || '/user/notifications',
         })));
         setUnreadNotifCount(res.unread_count || 0);
       }
@@ -273,52 +302,97 @@ export const AppProvider = ({ children }) => {
           name: u.name,
           email: u.email,
           phone: u.phone,
-          role: u.role === 'admin' ? 'Administrator' : 'User',
-          status: u.status === 'active' ? 'Active' : 'Suspended',
-          location: u.township ? `${u.township}, ${u.state_region || ''}` : 'Yangon',
+          role: u.role,
+          status: ({
+            active: 'Active',
+            suspended: 'Suspended',
+            banned: 'Banned',
+            deactivated: 'Deactivated',
+          })[u.status] || u.status,
+          township: u.township || '',
+          stateRegion: u.state_region || '',
+          state_region: u.state_region || '',
+          location: [u.township, u.state_region].filter(Boolean).join(', ') || 'Not specified',
           joinedDate: u.created_at ? u.created_at.split('T')[0] : '2026-11-11',
           avatar: u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
         })));
       }
-    } catch {
-      // Keep fallback
+    } catch (error) {
+      console.error('Failed to load users from database:', error);
+      throw error;
     }
   }, []);
 
-  const toggleUserStatus = async (id) => {
-    try {
-      await api.post(`/users/${id}/toggle-status`);
-      refreshUsers();
-      addToast('User account status updated in MySQL.', 'success');
-    } catch {
-      setUsers(prev => prev.map(u => {
-        if (u.id === id) {
-          const nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
-          return { ...u, status: nextStatus };
-        }
-        return u;
-      }));
-    }
+  const moderateUser = async (id, action, suspensionDays = 7) => {
+    const response = await api.post(`/admin/users/${id}/moderate`, {
+      action,
+      ...(action === 'suspend' ? { suspension_days: Number(suspensionDays) } : {}),
+    });
+    await refreshUsers();
+    addToast(response.data.message || 'User account updated.', 'success');
+    return response.data;
   };
+
+  const toggleUserStatus = async (id) => {
+    const user = users.find((item) => item.id === id);
+    if (!user) {
+      throw new Error('The selected user is no longer available.');
+    }
+
+    return moderateUser(id, user.status.toLowerCase() === 'active' ? 'suspend' : 'reactivate');
+  };
+
+  const updateUser = async (id, updatedData) => {
+    const response = await api.put(`/users/${id}`, updatedData);
+    await refreshUsers();
+    addToast(response.data.message || 'User details updated.', 'success');
+    return response.data;
+  };
+
+  const refreshAnnouncements = useCallback(async (admin = false) => {
+    const items = admin
+      ? await announcementService.getAdminAnnouncements()
+      : await announcementService.getPublicAnnouncements();
+    setAnnouncements(items);
+    return items;
+  }, []);
+
+  const refreshFavorites = useCallback(async () => {
+    if (!authService.isAuthenticated()) {
+      setFavorites([]);
+      return;
+    }
+
+    try {
+      const res = await favoriteService.getFavorites();
+      setFavorites(res.data.map(Number));
+    } catch (error) {
+      console.error('Failed to load saved pet reports:', error);
+    }
+  }, []);
 
   // Initial load on mount
   useEffect(() => {
     refreshPets();
-    refreshMetadata();
+    refreshMetadata().catch((error) => console.error('Failed to load platform metadata:', error));
     refreshSightings();
+    refreshAnnouncements().catch((error) => {
+      console.error('Failed to load announcements:', error);
+    });
     if (authService.isAuthenticated()) {
       authService.getMe()
         .then(user => {
           setCurrentUser(user);
           setCurrentRole(user.role);
+          refreshFavorites();
           refreshNotifications();
-          refreshUsers();
+          refreshUsers().catch((error) => console.error('Failed to refresh users:', error));
         })
         .catch(() => {
           // Token expired or invalid
         });
     }
-  }, [refreshPets, refreshMetadata, refreshSightings, refreshNotifications, refreshUsers]);
+  }, [refreshPets, refreshMetadata, refreshSightings, refreshNotifications, refreshUsers, refreshAnnouncements, refreshFavorites]);
 
   // Authentication: Real Login
   const login = async (email, password) => {
@@ -329,6 +403,7 @@ export const AppProvider = ({ children }) => {
       setCurrentRole(res.user.role);
       addToast(res.message || `Welcome back, ${res.user.name}!`, 'success');
       refreshPets();
+      refreshFavorites();
       refreshNotifications();
       return res;
     } catch (err) {
@@ -338,6 +413,12 @@ export const AppProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const updateCurrentUser = (user) => {
+    authService.updateCurrentUser(user);
+    setCurrentUser(user);
+    setCurrentRole(user.role);
   };
 
   // Authentication: Real Register
@@ -368,6 +449,7 @@ export const AppProvider = ({ children }) => {
     } finally {
       setCurrentUser(null);
       setCurrentRole('user');
+      setFavorites([]);
       addToast('Signed out successfully.', 'info');
     }
   };
@@ -379,6 +461,7 @@ export const AppProvider = ({ children }) => {
       try {
         const res = await authService.login({ email: 'admin@petlove.org', password: 'admin123' });
         setCurrentUser(res.user);
+        refreshFavorites();
         addToast('Logged in as Administrator (admin@petlove.org)', 'info');
       } catch {
         addToast('Admin demo login ready', 'info');
@@ -387,6 +470,7 @@ export const AppProvider = ({ children }) => {
       try {
         const res = await authService.login({ email: 'kyawzin@gmail.com', password: 'password123' });
         setCurrentUser(res.user);
+        refreshFavorites();
         addToast('Logged in as Kyaw Zin Htet', 'info');
       } catch {
         addToast('User mode active', 'info');
@@ -436,17 +520,18 @@ export const AppProvider = ({ children }) => {
   };
 
   const updatePet = async (id, updatedFields) => {
-    try {
-      const rawId = typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10);
-      if (rawId && authService.isAuthenticated()) {
-        const res = await petReportService.updateMyReport(rawId, updatedFields);
-        await refreshPets();
-        addToast(res.message || 'Report updated successfully!', 'success');
-        return res;
+    const rawId = typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10);
+    if (authService.isAuthenticated()) {
+      if (!rawId) {
+        throw new Error('The selected report could not be identified.');
       }
-    } catch (err) {
-      console.error('Update report error:', err);
+
+      const res = await petReportService.updateMyReport(rawId, updatedFields);
+      await refreshPets();
+      addToast(res.message || 'Report updated successfully!', 'success');
+      return res;
     }
+
     setPets(prev => prev.map(pet => (pet.id === id || pet.rawId === id) ? { ...pet, ...updatedFields } : pet));
     addToast('Report updated successfully!', 'success');
   };
@@ -523,27 +608,48 @@ export const AppProvider = ({ children }) => {
   };
 
   const addAnnouncement = (annData) => {
-    const newAnn = { id: `ann_${Date.now()}`, date: new Date().toISOString().split('T')[0], ...annData };
-    setAnnouncements(prev => [newAnn, ...prev]);
-    addToast('New announcement broadcasted to community.', 'success');
+    return announcementService.createAnnouncement(annData).then((response) => {
+      setAnnouncements((prev) => [response.data, ...prev.filter((item) => item.id !== response.data.id)]);
+      addToast(response.message || 'New announcement broadcasted to community.', 'success');
+      return response.data;
+    });
   };
 
-  const deleteAnnouncement = (id) => {
-    setAnnouncements(prev => prev.filter(a => a.id !== id));
-    addToast('Announcement deleted.', 'info');
+  const deleteAnnouncement = async (id) => {
+    const response = await announcementService.deleteAnnouncement(id);
+    setAnnouncements((prev) => prev.filter((announcement) => String(announcement.id) !== String(id)));
+    addToast(response.message || 'Announcement deleted.', 'info');
   };
 
-  const addBreed = (type, breedName) => {
-    addToast(`Breed ${breedName} added.`, 'success');
+  const addPetType = async (name) => {
+    const response = await taxonomyService.createPetType({ name });
+    await refreshTaxonomies();
+    addToast(response.message || 'Pet type added.', 'success');
+    return response.data;
   };
-  const deleteBreed = (breedName) => {
-    addToast(`Breed ${breedName} removed.`, 'info');
+  const addBreed = async (type, breedName) => {
+    const category = petTypes.find(petType => petType.name.toLowerCase() === type.toLowerCase());
+    if (!category) throw new Error('Select a valid pet type before adding a breed.');
+    const response = await taxonomyService.createBreed({ category_id: category.id, name: breedName });
+    await refreshTaxonomies();
+    addToast(response.message || 'Breed added.', 'success');
+    return response.data;
   };
-  const addColour = (name, hex) => {
-    addToast(`Colour ${name} added.`, 'success');
+  const deleteBreed = async (breedId) => {
+    const response = await taxonomyService.deleteBreed(breedId);
+    await refreshTaxonomies();
+    addToast(response.message || 'Breed removed.', 'info');
   };
-  const deleteColour = (name) => {
-    addToast(`Colour ${name} removed.`, 'info');
+  const addColour = async (name, hex) => {
+    const response = await taxonomyService.createColor({ name, hex_code: hex });
+    await refreshTaxonomies();
+    addToast(response.message || 'Colour added.', 'success');
+    return response.data;
+  };
+  const deleteColour = async (colourId) => {
+    const response = await taxonomyService.deleteColor(colourId);
+    await refreshTaxonomies();
+    addToast(response.message || 'Colour removed.', 'info');
   };
   const addLocation = (region, city, townships) => {
     addToast(`Location ${city} added.`, 'success');
@@ -671,6 +777,7 @@ export const AppProvider = ({ children }) => {
       value={{
         currentUser,
         setCurrentUser,
+        updateCurrentUser,
         currentRole,
         switchRole,
         login,
@@ -688,6 +795,8 @@ export const AppProvider = ({ children }) => {
         users,
         refreshUsers,
         toggleUserStatus,
+        moderateUser,
+        updateUser,
         updateUserRole,
         addUser,
         editUser,
@@ -701,7 +810,10 @@ export const AppProvider = ({ children }) => {
         sightings,
         refreshSightings,
         addSighting,
+        refreshMetadata,
         petTypes,
+        refreshTaxonomies,
+        addPetType,
         breeds,
         addBreed,
         deleteBreed,
@@ -721,6 +833,7 @@ export const AppProvider = ({ children }) => {
         favorites,
         toggleFavorite,
         announcements,
+        refreshAnnouncements,
         addAnnouncement,
         deleteAnnouncement,
         complaints,

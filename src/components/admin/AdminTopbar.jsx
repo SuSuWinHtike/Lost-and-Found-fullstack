@@ -142,8 +142,10 @@ const AdminTopbar = ({ onOpenMobileMenu }) => {
             className="w-8 h-8 rounded-full object-cover border border-amber-400"
           />
           <div className="hidden lg:block text-left pr-2">
-            <div className="text-xs font-bold text-stone-900 leading-none">Admin System</div>
-            <div className="text-[10px] text-amber-700 font-semibold leading-none mt-1">Super User</div>
+            <div className="text-xs font-bold text-stone-900 leading-none">{currentUser?.name || 'Admin System'}</div>
+            <div className="text-[10px] text-amber-700 font-semibold leading-none mt-1">
+              {currentUser?.role === 'admin' ? 'Super User' : currentUser?.role || 'Administrator'}
+            </div>
           </div>
         </div>
       </div>

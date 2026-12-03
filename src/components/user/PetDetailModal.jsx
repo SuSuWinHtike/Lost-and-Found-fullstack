@@ -6,7 +6,7 @@ import complaintService from '../../services/complaintService';
 import Badge from '../common/Badge';
 import {
   X, MapPin, Calendar, Clock, Phone, Mail, User, ShieldCheck,
-  MessageCircle, Eye, Share2, Sparkles, AlertCircle, Heart, Tag,
+  MessageCircle, Eye, Sparkles, AlertCircle, Heart, Tag,
   Camera, CheckCircle2, Flag, Send, RefreshCw
 } from 'lucide-react';
 
@@ -18,6 +18,8 @@ const PetDetailModal = () => {
     pets = [],
     sightings = [],
     currentUser,
+    favorites,
+    toggleFavorite,
     addToast
   } = useApp();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -61,12 +63,12 @@ const PetDetailModal = () => {
     ? pet.images
     : ['https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80'];
 
-  const isOwner = currentUser && (
-    currentUser.id === pet.owner?.id ||
-    currentUser.id === pet.userId ||
-    (pet.owner && String(pet.owner.id) === String(currentUser.id)) ||
-    petSightings.some(s => s && s.petOwnerId === currentUser.id)
+  const ownerId = pet.owner?.id ?? pet.userId ?? pet.user_id ?? pet.user?.id;
+  const isOwner = currentUser?.id != null && (
+    (ownerId != null && String(ownerId) === String(currentUser.id)) ||
+    petSightings.some(s => s && String(s.petOwnerId) === String(currentUser.id))
   );
+  const isFavorite = favorites?.includes(pet.id);
 
   const handleClose = () => {
     setSelectedPetForModal(null);
@@ -95,11 +97,6 @@ const PetDetailModal = () => {
 
   const handleOpenSighting = () => {
     setSelectedSightingPet(pet);
-  };
-
-  const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.origin + `/user/pet-reports?id=${pet.id}`);
-    addToast('Report link copied to clipboard! Share it with the community.', 'info');
   };
 
   const handleOpenComplaintForm = () => {
@@ -154,6 +151,7 @@ const PetDetailModal = () => {
         {/* Close Button */}
         <button
           onClick={handleClose}
+          aria-label="Close pet details"
           className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-white/90 text-stone-600 hover:text-stone-950 hover:bg-white shadow-md flex items-center justify-center transition cursor-pointer"
         >
           <X className="w-5 h-5" />
@@ -199,15 +197,7 @@ const PetDetailModal = () => {
               )}
             </div>
 
-            {/* Quick Share & Print Actions */}
-            <div className="pt-4 mt-4 border-t border-stone-200 flex items-center justify-between">
-              <button
-                onClick={handleShare}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-amber-600 transition cursor-pointer"
-              >
-                <Share2 className="w-4 h-4" />
-                Share Report
-              </button>
+            <div className="pt-4 mt-4 border-t border-stone-200 flex justify-end">
               <span className="text-[11px] text-stone-400">
                 Report #{pet.id} • Myanmar Pet Network
               </span>
@@ -220,20 +210,33 @@ const PetDetailModal = () => {
               
               {/* Pet Title & Header */}
               <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full">
-                    {pet.petType}
-                  </span>
-                  <span className="text-xs font-semibold text-stone-500">
-                    {pet.breed}
-                  </span>
+                <div className="flex items-start justify-between gap-3 pr-12">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                        {pet.petType}
+                      </span>
+                      <span className="text-xs font-semibold text-stone-500">
+                        {pet.breed}
+                      </span>
+                    </div>
+                    <h2 className="text-2xl md:text-3xl font-black text-stone-900 tracking-tight">
+                      {pet.petName || (isLost ? 'Missing Pet' : 'Found Pet')}
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Reported on {pet.reportedDate || pet.date} in {pet.township}, {pet.region}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(pet.id)}
+                    aria-pressed={!!isFavorite}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
+                  >
+                    <Heart className={`h-4 w-4 ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
+                    {isFavorite ? 'Saved' : 'Save'}
+                  </button>
                 </div>
-                <h2 className="text-2xl md:text-3xl font-black text-stone-900 tracking-tight">
-                  {pet.petName || (isLost ? 'Missing Pet' : 'Found Pet')}
-                </h2>
-                <p className="text-xs text-stone-500 mt-1">
-                  Reported on {pet.reportedDate || pet.date} in {pet.township}, {pet.region}
-                </p>
               </div>
 
               {/* Status & Attributes Badges */}
@@ -318,22 +321,15 @@ const PetDetailModal = () => {
             </div>
 
             {/* Modal Bottom Action Buttons */}
-            <div className={`pt-6 mt-6 border-t border-amber-100 grid gap-3 ${isOwner ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-3'}`}>
-              <button
-                onClick={handleOpenChat}
-                className="py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition cursor-pointer"
-              >
-                <MessageCircle className="w-4 h-4" />
-                Contact / Send Message
-              </button>
-              <button
-                onClick={handleOpenSighting}
-                className="py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <AlertCircle className="w-4 h-4 text-amber-600" />
-                Submit Sighting
-              </button>
-              {!isOwner && (
+            {!isOwner && (
+              <div className="pt-6 mt-6 border-t border-amber-100 grid gap-3 grid-cols-1 sm:grid-cols-2">
+                <button
+                  onClick={handleOpenChat}
+                  className="py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Contact / Send Message
+                </button>
                 <button
                   type="button"
                   onClick={handleOpenComplaintForm}
@@ -342,8 +338,8 @@ const PetDetailModal = () => {
                   <Flag className="w-4 h-4" />
                   Report this post
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
           </div>
 
@@ -369,13 +365,15 @@ const PetDetailModal = () => {
               </p>
             </div>
 
-            <button
-              onClick={handleOpenSighting}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm self-start sm:self-auto cursor-pointer"
-            >
-              <AlertCircle className="w-4 h-4" />
-              I Spotted This Pet
-            </button>
+            {!isOwner && (
+              <button
+                onClick={handleOpenSighting}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm self-start sm:self-auto cursor-pointer"
+              >
+                <AlertCircle className="w-4 h-4" />
+                I Spotted This Pet
+              </button>
+            )}
           </div>
 
           {isOwner && (
@@ -452,12 +450,6 @@ const PetDetailModal = () => {
                 Possible Matching Pets {matches.length > 0 ? `(${matches.length})` : ''}
               </h3>
             </div>
-            <button
-              onClick={() => { handleClose(); navigate('/user/matches'); }}
-              className="text-xs font-bold text-amber-700 hover:underline cursor-pointer"
-            >
-              View Full Comparison Engine →
-            </button>
           </div>
 
           {matches.length > 0 ? (

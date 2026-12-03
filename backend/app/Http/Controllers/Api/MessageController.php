@@ -16,6 +16,10 @@ class MessageController extends Controller
     {
         $userId = $request->user()->id;
 
+        Message::where('recipient_id', $userId)
+            ->whereNull('delivered_at')
+            ->update(['delivered_at' => now()]);
+
         $conversations = Conversation::with([
             'petReport.images',
             'userOne',
@@ -74,7 +78,12 @@ class MessageController extends Controller
             ], 403);
         }
 
-        // Mark unread messages as read
+        // Loading a conversation delivers incoming messages and marks them as seen.
+        Message::where('conversation_id', $conversationId)
+            ->where('recipient_id', $userId)
+            ->whereNull('delivered_at')
+            ->update(['delivered_at' => now()]);
+
         Message::where('conversation_id', $conversationId)
             ->where('recipient_id', $userId)
             ->where('is_read', false)
@@ -160,28 +169,22 @@ class MessageController extends Controller
         $recipientId = $validated['recipient_id'];
         $petId = $validated['pet_report_id'] ?? null;
 
-        // Keep discussions for different pet reports separate.
-        $conversation = Conversation::where(function ($q) use ($userId, $recipientId) {
-            $q->where(function ($pair) use ($userId, $recipientId) {
-                $pair->where('user_one_id', $userId)->where('user_two_id', $recipientId);
-            })->orWhere(function ($pair) use ($userId, $recipientId) {
-                $pair->where('user_one_id', $recipientId)->where('user_two_id', $userId);
-            });
-        })
-            ->when(
-                $petId,
-                fn ($q) => $q->where('pet_report_id', $petId),
-                fn ($q) => $q->whereNull('pet_report_id')
-            )
-            ->first();
+        $userOneId = min($userId, $recipientId);
+        $userTwoId = max($userId, $recipientId);
 
-        if (! $conversation) {
-            $conversation = Conversation::create([
+        $conversation = Conversation::firstOrCreate(
+            [
+                'user_one_id' => $userOneId,
+                'user_two_id' => $userTwoId,
+            ],
+            [
                 'pet_report_id' => $petId,
-                'user_one_id' => $userId,
-                'user_two_id' => $recipientId,
                 'last_message_at' => now(),
-            ]);
+            ]
+        );
+
+        if ($petId && (int) $conversation->pet_report_id !== (int) $petId) {
+            $conversation->update(['pet_report_id' => $petId]);
         }
 
         if (! empty($validated['initial_message'])) {

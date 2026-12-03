@@ -24,6 +24,9 @@ const Badge = ({ type, text, size = 'md' }) => {
   } else if (normType.includes('active') || normType.includes('approved')) {
     styles = 'bg-teal-50 text-teal-700 border-teal-200/70 shadow-xs';
     dotColor = 'bg-teal-500';
+  } else if (normType.includes('hidden')) {
+    styles = 'bg-slate-200 text-slate-700 border-slate-300 shadow-xs';
+    dotColor = 'bg-slate-600';
   }
 
   const sizeClasses = size === 'sm' ? 'px-2.5 py-0.5 text-[10px]' : 'px-3.5 py-1 text-[11px] font-bold';
